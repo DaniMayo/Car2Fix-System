@@ -1,0 +1,46 @@
+<%
+    String sidebarStaffName = (String) session.getAttribute("fullName");
+    if (sidebarStaffName == null || sidebarStaffName.trim().isEmpty()) {
+        Object sidebarUserObj = session.getAttribute("user");
+        if (sidebarUserObj instanceof model.User) {
+            sidebarStaffName = ((model.User) sidebarUserObj).getFullName();
+        }
+    }
+    if (sidebarStaffName == null || sidebarStaffName.trim().isEmpty()) {
+        sidebarStaffName = "Front Desk Staff";
+    }
+
+    String sidebarStaffRole = (String) session.getAttribute("role");
+    if (sidebarStaffRole == null || sidebarStaffRole.trim().isEmpty()) {
+        sidebarStaffRole = "Staff";
+    }
+
+    StringBuilder sidebarInitialsBuilder = new StringBuilder();
+    for (String sidebarPart : sidebarStaffName.trim().split("\\s+")) {
+        if (!sidebarPart.isEmpty()) {
+            sidebarInitialsBuilder.append(Character.toUpperCase(sidebarPart.charAt(0)));
+        }
+        if (sidebarInitialsBuilder.length() == 2) {
+            break;
+        }
+    }
+    String sidebarStaffInitials = sidebarInitialsBuilder.length() > 0 ? sidebarInitialsBuilder.toString() : "FD";
+%>
+<div class="sidebar-footer">
+    <div class="sidebar-footer-content">
+        <div class="staff-info">
+            <div class="staff-avatar"><%= sidebarStaffInitials %></div>
+            <div class="staff-details">
+                <h4><%= sidebarStaffName %></h4>
+                <p><%= sidebarStaffRole %></p>
+            </div>
+        </div>
+        <form method="post" action="${pageContext.request.contextPath}/auth" class="staff-logout-form">
+            <input type="hidden" name="action" value="logout">
+            <button type="submit" class="sidebar-logout-btn" aria-label="Logout">
+                <i class="fas fa-sign-out-alt"></i>
+                <span>Logout</span>
+            </button>
+        </form>
+    </div>
+</div>
