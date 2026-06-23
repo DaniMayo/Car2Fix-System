@@ -31,6 +31,19 @@
         vehicleUpcomingBookings = new HashMap<>();
     }
 
+    List<Booking> ongoingBookings = new ArrayList<>();
+    List<Booking> completedBookings = new ArrayList<>();
+    for (Booking booking : recentBookings) {
+        if ("Completed".equals(booking.getStatus())) {
+            completedBookings.add(booking);
+        } else if ("Pending".equals(booking.getStatus())
+                || "Confirmed".equals(booking.getStatus())
+                || "Scheduled".equals(booking.getStatus())
+                || "In Progress".equals(booking.getStatus())) {
+            ongoingBookings.add(booking);
+        }
+    }
+
     // Handle redirect if data is missing
     if (vehicles == null || recentBookings == null) {
         response.sendRedirect(request.getContextPath() + "/customer/dashboard");
@@ -44,6 +57,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>My Dashboard - Car2Fix</title>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/customer/customer-ui.css">
         <style>
             * {
                 margin: 0;
@@ -481,6 +495,23 @@
                 gap: 20px;
             }
 
+            .activity-group {
+                margin-bottom: 24px;
+            }
+
+            .activity-group:last-child {
+                margin-bottom: 0;
+            }
+
+            .activity-group-title {
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                color: #6b7280;
+                margin-bottom: 12px;
+            }
+
             .activity-item {
                 padding: 16px;
                 border-radius: 8px;
@@ -548,6 +579,12 @@
                 background: #d1ecf1;
                 color: #0c5460;
                 border: 1px solid #bee5eb;
+            }
+
+            .status-confirmed {
+                background: #e7eafc;
+                color: #2f3b8f;
+                border: 1px solid #cfd6ff;
             }
 
             .invoice-btn {
@@ -763,12 +800,6 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="${pageContext.request.contextPath}/customer/add-vehicle.jsp" class="nav-link">
-                        <i class="fas fa-plus-circle"></i>
-                        <span>Add Vehicle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a href="${pageContext.request.contextPath}/customer/booking" class="nav-link">
                         <i class="fas fa-calendar-alt"></i>
                         <span>Appointments</span>
@@ -977,11 +1008,6 @@
                                 <% } %>
 
                                 <div class="vehicle-details">
-                                    <div class="last-service">
-                                        <i class="fas fa-wrench"></i>
-                                        <span>Last service: 3 months ago</span>
-                                    </div>
-
                                     <%-- Enhanced Button Logic --%>
                                     <% if (isInService) { %>
                                     <button class="book-btn disabled" disabled title="Vehicle is currently in service">
@@ -1037,6 +1063,106 @@
                         </div>
 
                         <div class="activity-list">
+                            <div class="activity-group">
+                                <div class="activity-group-title">Ongoing Services</div>
+                                <% if (ongoingBookings.isEmpty()) { %>
+                                <div class="activity-item empty-state">
+                                    <i class="fas fa-tools"></i>
+                                    <h4>No Ongoing Services</h4>
+                                    <p>Your active bookings will appear here</p>
+                                </div>
+                                <% } else {
+                                        for (Booking booking : ongoingBookings) {
+                                            String statusClass = "status-pending";
+                                            if ("In Progress".equals(booking.getStatus())) {
+                                                statusClass = "status-inprogress";
+                                            } else if ("Confirmed".equals(booking.getStatus())
+                                                    || "Scheduled".equals(booking.getStatus())) {
+                                                statusClass = "status-confirmed";
+                                            }
+                                %>
+                                <div class="activity-item">
+                                    <div class="activity-header">
+                                        <div class="activity-title"><%= booking.getServiceType()%></div>
+                                        <div class="activity-status <%= statusClass%>"><%= booking.getStatus()%></div>
+                                    </div>
+                                    <div class="activity-subtitle">
+                                        <i class="fas fa-car"></i>
+                                        <%= booking.getBrandModel()%> &bull;
+                                        <i class="far fa-calendar"></i>
+                                        <%= booking.getFormattedDate()%>
+                                        <% if (booking.getRequestedTime() != null) {%>
+                                        <i class="far fa-clock"></i>
+                                        <%= booking.getFormattedTime()%>
+                                        <% } %>
+                                    </div>
+                                    <div class="activity-footer">
+                                        <div style="color: #666; font-size: 12px;">
+                                            <i class="fas fa-clock"></i>
+                                            Active Booking
+                                        </div>
+                                        <% if ("Pending".equals(booking.getStatus())) { %>
+                                        <button class="invoice-btn" style="border-color: #d1d5db; color: #666;" onclick="cancelBooking('<%= booking.getBookingId()%>')">
+                                            <i class="fas fa-times"></i>
+                                            Cancel
+                                        </button>
+                                        <% } else { %>
+                                        <a href="${pageContext.request.contextPath}/customer/booking?action=view&bookingId=<%= booking.getBookingId()%>" class="invoice-btn">
+                                            <i class="fas fa-eye"></i>
+                                            View Details
+                                        </a>
+                                        <% } %>
+                                    </div>
+                                </div>
+                                <%      }
+                                    } %>
+                            </div>
+
+                            <div class="activity-group">
+                                <div class="activity-group-title">Completed Services</div>
+                                <% if (completedBookings.isEmpty()) { %>
+                                <div class="activity-item empty-state">
+                                    <i class="fas fa-history"></i>
+                                    <h4>No Completed Services</h4>
+                                    <p>Your finished service history will appear here</p>
+                                </div>
+                                <% } else {
+                                        for (Booking booking : completedBookings) {
+                                %>
+                                <div class="activity-item">
+                                    <div class="activity-header">
+                                        <div class="activity-title"><%= booking.getServiceType()%></div>
+                                        <div class="activity-status status-completed"><%= booking.getStatus()%></div>
+                                    </div>
+                                    <div class="activity-subtitle">
+                                        <i class="fas fa-car"></i>
+                                        <%= booking.getBrandModel()%> &bull;
+                                        <i class="far fa-calendar"></i>
+                                        <%= booking.getFormattedDate()%>
+                                    </div>
+                                    <div class="activity-footer">
+                                        <% if (booking.getTotalAmount() > 0) { %>
+                                        <div class="activity-price">
+                                            <i class="fas fa-dollar-sign"></i>
+                                            <%= String.format("%.2f", booking.getTotalAmount())%>
+                                        </div>
+                                        <% } else { %>
+                                        <div style="color: #666; font-size: 12px;">
+                                            <i class="fas fa-check-circle"></i>
+                                            Service Completed
+                                        </div>
+                                        <% } %>
+                                        <a href="${pageContext.request.contextPath}/customer/booking?action=view&bookingId=<%= booking.getBookingId()%>" class="invoice-btn">
+                                            <i class="fas fa-eye"></i>
+                                            View Details
+                                        </a>
+                                    </div>
+                                </div>
+                                <%      }
+                                    } %>
+
+                            </div>
+                            <% if (false) { %>
                             <% for (Booking booking : recentBookings) {
                                     String statusClass = "";
                                     if ("Pending".equals(booking.getStatus())) {
@@ -1095,13 +1221,14 @@
                                 <p>Your service history will appear here</p>
                             </div>
                             <% }%>
+                            <% } %>
                         </div>
 
                         <div class="view-history">
-                            <button class="view-history-btn">
+                            <a href="${pageContext.request.contextPath}/customer/appointments.jsp" class="view-history-btn" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;">
                                 <i class="fas fa-history"></i>
                                 View Full History
-                            </button>
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -1119,22 +1246,6 @@
                     }
                 });
 
-                // Add click handlers for notification bell
-                const notificationBtn = document.querySelector('.notification-btn');
-                if (notificationBtn) {
-                    notificationBtn.addEventListener('click', function () {
-                        alert('You have 3 new notifications:\n\n1. Service reminder: Toyota Camry - tomorrow\n2. Invoice ready: Honda Civic - $150.00\n3. Special offer: 20% off brake services');
-                    });
-                }
-
-                // Add click handler for view history
-                const viewHistoryBtn = document.querySelector('.view-history-btn');
-                if (viewHistoryBtn) {
-                    viewHistoryBtn.addEventListener('click', function () {
-                        alert('Redirecting to full service history...');
-                        // window.location.href = '${pageContext.request.contextPath}/customer/history.jsp';
-                    });
-                }
             });
 
             // Cancel booking function

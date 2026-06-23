@@ -14,6 +14,7 @@ public class User {
     private String address;
     private String email;  // Add this field
     private Timestamp createdAt;  // Add this field
+    private boolean active = true;
 
     // Constructors
     public User() {
@@ -105,5 +106,13 @@ public class User {
 
     public void setCreatedAt(Timestamp createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }

@@ -128,6 +128,7 @@ public class EditVehicleServlet extends HttpServlet {
             vehicle.setColor(color);
             vehicle.setCarPhoto(carPhoto);
             vehicle.setUserId(user.getUserId());
+            vehicle.setActive(existingVehicle.isActive());
             
             boolean success = vehicleDAO.updateVehicle(vehicle);
             

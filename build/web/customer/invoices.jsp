@@ -32,6 +32,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Invoices - Car2Fix</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/customer/customer-ui.css">
     <style>
         * {
             margin: 0;
@@ -307,12 +308,6 @@
                 <a href="${pageContext.request.contextPath}/customer/garage.jsp" class="nav-link">
                     <i class="fas fa-car"></i>
                     <span>My Garage</span>
-                </a>
-            </li>
-            <li class="nav-item">
-                <a href="${pageContext.request.contextPath}/customer/add-vehicle.jsp" class="nav-link">
-                    <i class="fas fa-plus-circle"></i>
-                    <span>Add Vehicle</span>
                 </a>
             </li>
             <li class="nav-item">

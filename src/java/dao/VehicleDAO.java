@@ -330,8 +330,8 @@ public class VehicleDAO {
         boolean success = false;
 
         String query = "UPDATE vehicles SET license_plate = ?, brand_model = ?, "
-                + "year_manufactured = ?, car_photo = ?, color = ?, is_active = ? "
-                + "WHERE vehicle_id = ? AND deleted_at IS NULL";
+                + "year_manufactured = ?, car_photo = ?, color = ? "
+                + "WHERE vehicle_id = ? AND user_id = ? AND deleted_at IS NULL";
 
         try {
             conn = DBConnection.getConnection();
@@ -341,8 +341,8 @@ public class VehicleDAO {
             pstmt.setInt(3, vehicle.getYearManufactured());
             pstmt.setString(4, vehicle.getCarPhoto());
             pstmt.setString(5, vehicle.getColor());
-            pstmt.setBoolean(6, vehicle.isActive());
-            pstmt.setString(7, vehicle.getVehicleId());
+            pstmt.setString(6, vehicle.getVehicleId());
+            pstmt.setInt(7, vehicle.getUserId());
 
             int rows = pstmt.executeUpdate();
             success = rows > 0;

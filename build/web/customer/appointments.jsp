@@ -45,6 +45,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>My Appointments - Car2Fix</title>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/customer/customer-ui.css">
         <style>
             * {
                 margin: 0;
@@ -499,12 +500,6 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="${pageContext.request.contextPath}/customer/add-vehicle.jsp" class="nav-link ">
-                        <i class="fas fa-plus-circle"></i>
-                        <span>Add Vehicle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a href="${pageContext.request.contextPath}/customer/booking" class="nav-link active" >
                         <i class="fas fa-calendar-alt"></i>
                         <span>Appointments</span>
@@ -588,15 +583,15 @@
 
             <!-- Tabs -->
             <div class="tabs">
-                <button class="tab active" onclick="showTab('upcoming')">
+                <button class="tab active" onclick="showTab('upcoming', this)">
                     Upcoming
                     <span class="tab-count"><%= upcomingBookings.size()%></span>
                 </button>
-                <button class="tab" onclick="showTab('past')">
+                <button class="tab" onclick="showTab('past', this)">
                     Past Services
                     <span class="tab-count"><%= pastBookings.size()%></span>
                 </button>
-                <button class="tab" onclick="showTab('all')">
+                <button class="tab" onclick="showTab('all', this)">
                     All Bookings
                     <span class="tab-count"><%= allBookings.size()%></span>
                 </button>
@@ -921,7 +916,7 @@
 
         <script>
             // Tab navigation
-            function showTab(tabName) {
+            function showTab(tabName, tabButton) {
                 // Hide all tab contents
                 document.getElementById('upcoming-bookings').classList.remove('active');
                 document.getElementById('past-bookings').classList.remove('active');
@@ -936,7 +931,9 @@
                 document.getElementById(tabName + '-bookings').classList.add('active');
 
                 // Activate selected tab
-                event.target.classList.add('active');
+                if (tabButton) {
+                    tabButton.classList.add('active');
+                }
             }
 
             // Cancel booking function
@@ -967,7 +964,8 @@
 
             // Initialize with upcoming tab
             document.addEventListener('DOMContentLoaded', function () {
-                showTab('upcoming');
+                const initialTab = document.querySelector('.tab.active') || document.querySelector('.tab');
+                showTab('upcoming', initialTab);
             });
 
             // Add some interactive effects

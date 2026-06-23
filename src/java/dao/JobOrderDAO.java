@@ -11,29 +11,81 @@ import util.DBConnection;
 
 public class JobOrderDAO {
 
+    private static final String DEFAULT_NEW_JOB_STATUS = "Assigned";
+
     public boolean createJobOrderFromBooking(String bookingId) {
-        String checkSql = "SELECT job_order_id FROM job_orders WHERE booking_id = ?";
-        String insertSql = "INSERT INTO job_orders (job_order_id, booking_id, status) VALUES (?, ?, 'Assigned')";
-
         try (Connection conn = DBConnection.getConnection()) {
-            try (PreparedStatement checkPs = conn.prepareStatement(checkSql)) {
-                checkPs.setString(1, bookingId);
-                try (ResultSet rs = checkPs.executeQuery()) {
-                    if (rs.next()) {
-                        return true;
-                    }
-                }
-            }
-
-            try (PreparedStatement insertPs = conn.prepareStatement(insertSql)) {
-                String newId = generateNextJobOrderId(conn);
-                insertPs.setString(1, newId);
-                insertPs.setString(2, bookingId);
-                return insertPs.executeUpdate() > 0;
-            }
+            return ensureJobOrderForBooking(conn, bookingId) != null;
         } catch (SQLException e) {
             e.printStackTrace();
         }
+        return false;
+    }
+
+    public String ensureJobOrderForBooking(Connection conn, String bookingId) throws SQLException {
+        String existingJobId = getJobOrderIdByBooking(conn, bookingId);
+        if (existingJobId != null && !existingJobId.trim().isEmpty()) {
+            return existingJobId;
+        }
+
+        String insertSql = "INSERT INTO job_orders (job_order_id, booking_id, status) VALUES (?, ?, ?)";
+        String newId = generateNextJobOrderId(conn);
+        try (PreparedStatement insertPs = conn.prepareStatement(insertSql)) {
+            insertPs.setString(1, newId);
+            insertPs.setString(2, bookingId);
+            insertPs.setString(3, DEFAULT_NEW_JOB_STATUS);
+            insertPs.executeUpdate();
+        }
+        return newId;
+    }
+
+    public boolean syncJobOrderWithBooking(Connection conn, String bookingId, String bookingStatus,
+            Date scheduledDate, Time scheduledTime) throws SQLException {
+        if (bookingId == null || bookingId.trim().isEmpty() || bookingStatus == null || bookingStatus.trim().isEmpty()) {
+            return false;
+        }
+
+        String normalizedStatus = bookingStatus.trim();
+        String existingJobId = getJobOrderIdByBooking(conn, bookingId);
+        String currentJobStatus = existingJobId != null ? getJobOrderStatus(conn, existingJobId) : null;
+
+        if ("Confirmed".equals(normalizedStatus)) {
+            String jobId = existingJobId != null ? existingJobId : ensureJobOrderForBooking(conn, bookingId);
+            if (currentJobStatus == null || "Pending".equals(currentJobStatus)) {
+                updateJobOrderStatus(conn, jobId, DEFAULT_NEW_JOB_STATUS, scheduledDate, scheduledTime);
+            }
+            return true;
+        }
+
+        if ("In Progress".equals(normalizedStatus)) {
+            String jobId = existingJobId != null ? existingJobId : ensureJobOrderForBooking(conn, bookingId);
+            if (!"Completed".equals(currentJobStatus) && !"Cancelled".equals(currentJobStatus)) {
+                updateJobOrderStatus(conn, jobId, "In Progress", scheduledDate, scheduledTime);
+            }
+            return true;
+        }
+
+        if ("Completed".equals(normalizedStatus)) {
+            String jobId = existingJobId != null ? existingJobId : ensureJobOrderForBooking(conn, bookingId);
+            updateJobOrderStatus(conn, jobId, "Completed", scheduledDate, scheduledTime);
+            return true;
+        }
+
+        if (("Cancelled".equals(normalizedStatus) || "Rejected".equals(normalizedStatus)) && existingJobId != null) {
+            if (!"Completed".equals(currentJobStatus)) {
+                updateJobOrderStatus(conn, existingJobId, "Cancelled", scheduledDate, scheduledTime);
+            }
+            return true;
+        }
+
+        if ("Pending".equals(normalizedStatus) && existingJobId != null
+                && currentJobStatus != null
+                && !"Completed".equals(currentJobStatus)
+                && !"Cancelled".equals(currentJobStatus)) {
+            updateJobOrderStatus(conn, existingJobId, "Pending", scheduledDate, scheduledTime);
+            return true;
+        }
+
         return false;
     }
 
@@ -139,6 +191,9 @@ public class JobOrderDAO {
             StringBuilder sql = new StringBuilder("UPDATE job_orders SET status = ?");
             if ("In Progress".equals(status)) {
                 sql.append(", start_date = COALESCE(start_date, CURDATE()), start_time = COALESCE(start_time, CURTIME())");
+            } else if ("Completed".equals(status)) {
+                sql.append(", completed_at = COALESCE(completed_at, NOW()), ")
+                        .append("start_date = COALESCE(start_date, CURDATE()), start_time = COALESCE(start_time, CURTIME())");
             }
             sql.append(" WHERE job_order_id = ?");
 
@@ -322,6 +377,85 @@ public class JobOrderDAO {
         return false;
     }
 
+    public boolean updatePartQuantityOnJob(String jobOrderId, String partId, int newQuantity) {
+        if (newQuantity <= 0) {
+            return false;
+        }
+
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            int currentQty = 0;
+            String findSql = "SELECT qty_used FROM job_order_parts WHERE job_order_id = ? AND part_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(findSql)) {
+                ps.setString(1, jobOrderId);
+                ps.setString(2, partId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return false;
+                    }
+                    currentQty = rs.getInt("qty_used");
+                }
+            }
+
+            int delta = newQuantity - currentQty;
+            if (delta > 0) {
+                String stockSql = "SELECT quantity_on_hand FROM parts WHERE part_id = ?";
+                try (PreparedStatement ps = conn.prepareStatement(stockSql)) {
+                    ps.setString(1, partId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (!rs.next() || rs.getInt("quantity_on_hand") < delta) {
+                            conn.rollback();
+                            return false;
+                        }
+                    }
+                }
+            }
+
+            String updateJobPartSql = "UPDATE job_order_parts SET qty_used = ? WHERE job_order_id = ? AND part_id = ?";
+            try (PreparedStatement ps = conn.prepareStatement(updateJobPartSql)) {
+                ps.setInt(1, newQuantity);
+                ps.setString(2, jobOrderId);
+                ps.setString(3, partId);
+                ps.executeUpdate();
+            }
+
+            if (delta != 0) {
+                String stockAdjustSql = "UPDATE parts SET quantity_on_hand = quantity_on_hand - ? WHERE part_id = ?";
+                try (PreparedStatement ps = conn.prepareStatement(stockAdjustSql)) {
+                    ps.setInt(1, delta);
+                    ps.setString(2, partId);
+                    ps.executeUpdate();
+                }
+            }
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
+            e.printStackTrace();
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        return false;
+    }
+
     public boolean completeJob(String jobOrderId, BigDecimal laborCost, String notes) {
         Connection conn = null;
         try {
@@ -329,6 +463,7 @@ public class JobOrderDAO {
             conn.setAutoCommit(false);
 
             String updateJob = "UPDATE job_orders SET status = 'Completed', labor_cost = ?, service_notes = ?, "
+                    + "completed_at = COALESCE(completed_at, NOW()), "
                     + "start_date = COALESCE(start_date, CURDATE()), start_time = COALESCE(start_time, CURTIME()) "
                     + "WHERE job_order_id = ?";
             try (PreparedStatement ps = conn.prepareStatement(updateJob)) {
@@ -366,6 +501,7 @@ public class JobOrderDAO {
     private void syncBookingStatus(Connection conn, String jobOrderId, String jobStatus) throws SQLException {
         String bookingStatus;
         switch (jobStatus) {
+            case "Pending":
             case "Assigned":
                 bookingStatus = "Confirmed";
                 break;
@@ -395,6 +531,68 @@ public class JobOrderDAO {
         try (PreparedStatement ps = conn.prepareStatement(updateBooking.toString())) {
             ps.setString(1, bookingStatus);
             ps.setString(2, jobOrderId);
+            ps.executeUpdate();
+        }
+    }
+
+    private String getJobOrderIdByBooking(Connection conn, String bookingId) throws SQLException {
+        String sql = "SELECT job_order_id FROM job_orders WHERE booking_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, bookingId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString("job_order_id");
+                }
+            }
+        }
+        return null;
+    }
+
+    private String getJobOrderStatus(Connection conn, String jobOrderId) throws SQLException {
+        String sql = "SELECT status FROM job_orders WHERE job_order_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, jobOrderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return rs.getString("status");
+                }
+            }
+        }
+        return null;
+    }
+
+    private void updateJobOrderStatus(Connection conn, String jobOrderId, String status,
+            Date scheduledDate, Time scheduledTime) throws SQLException {
+        StringBuilder sql = new StringBuilder("UPDATE job_orders SET status = ?");
+
+        if ("In Progress".equals(status)) {
+            sql.append(", start_date = COALESCE(start_date, ?), start_time = COALESCE(start_time, ?)");
+        } else if ("Completed".equals(status)) {
+            sql.append(", completed_at = COALESCE(completed_at, NOW())");
+            sql.append(", start_date = COALESCE(start_date, ?), start_time = COALESCE(start_time, ?)");
+        }
+
+        sql.append(" WHERE job_order_id = ?");
+
+        try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            int index = 1;
+            ps.setString(index++, status);
+
+            if ("In Progress".equals(status) || "Completed".equals(status)) {
+                if (scheduledDate != null) {
+                    ps.setDate(index++, scheduledDate);
+                } else {
+                    ps.setDate(index++, new Date(System.currentTimeMillis()));
+                }
+
+                if (scheduledTime != null) {
+                    ps.setTime(index++, scheduledTime);
+                } else {
+                    ps.setTime(index++, new Time(System.currentTimeMillis()));
+                }
+            }
+
+            ps.setString(index, jobOrderId);
             ps.executeUpdate();
         }
     }

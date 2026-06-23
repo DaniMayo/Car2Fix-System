@@ -1,5 +1,7 @@
 package controller;
 
+import dao.BookingDAO;
+import dao.JobOrderDAO;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.Date;
@@ -15,9 +17,12 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import util.DBConnection;
+import util.PasswordUtil;
 
 @WebServlet("/frontdesk/walkin-booking")
 public class WalkInBookingServlet extends HttpServlet {
+    private final BookingDAO bookingDAO = new BookingDAO();
+    private final JobOrderDAO jobOrderDAO = new JobOrderDAO();
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -114,17 +119,18 @@ public class WalkInBookingServlet extends HttpServlet {
                 updateVehicleIfNeeded(conn, vehicle.vehicleId, brandModel, yearManufactured, color);
             }
 
-            if (hasBookingConflict(conn, vehicle.vehicleId, requestedDate, requestedTime)) {
-                throw new IllegalArgumentException("There is already a booking for this vehicle at the selected date and time.");
-            }
-
             ServiceTypeRecord serviceType = getServiceType(conn, serviceTypeId);
             if (serviceType == null) {
                 throw new IllegalArgumentException("Please select a valid service type.");
             }
 
+            if (bookingDAO.hasBookingConflict(vehicle.vehicleId, requestedDate, requestedTime, serviceType.estimatedDuration)) {
+                throw new IllegalArgumentException("This walk-in overlaps another active booking for the same vehicle.");
+            }
+
             String bookingId = createBooking(conn, vehicle.vehicleId, serviceType, requestedDate, requestedTime,
                     status, notes, mergeWalkInNotes(staffNotes));
+            jobOrderDAO.syncJobOrderWithBooking(conn, bookingId, status, requestedDate, requestedTime);
 
             conn.commit();
             session.setAttribute("walkinSuccess", "Walk-in booking " + bookingId + " created successfully.");
@@ -209,7 +215,7 @@ public class WalkInBookingServlet extends HttpServlet {
 
     private CustomerRecord createCustomer(Connection conn, String customerName, String phoneNumber, String address) throws SQLException {
         String username = generateUniqueUsername(conn, customerName, phoneNumber);
-        String password = "walkin123";
+        String password = PasswordUtil.hashPassword("walkin123");
         String sql = "INSERT INTO users (username, password, role_id, full_name, phone_number, address, is_active) "
                 + "VALUES (?, ?, 3, ?, ?, ?, 1)";
 
@@ -292,23 +298,8 @@ public class WalkInBookingServlet extends HttpServlet {
         }
     }
 
-    private boolean hasBookingConflict(Connection conn, String vehicleId, Date requestedDate, Time requestedTime) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM bookings "
-                + "WHERE vehicle_id = ? AND requested_date = ? AND requested_time = ? "
-                + "AND status IN ('Pending', 'Confirmed', 'In Progress')";
-
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, vehicleId);
-            ps.setDate(2, requestedDate);
-            ps.setTime(3, requestedTime);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() && rs.getInt(1) > 0;
-            }
-        }
-    }
-
     private ServiceTypeRecord getServiceType(Connection conn, int serviceTypeId) throws SQLException {
-        String sql = "SELECT service_id, service_name FROM service_types WHERE service_id = ?";
+        String sql = "SELECT * FROM service_types WHERE service_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, serviceTypeId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -316,6 +307,7 @@ public class WalkInBookingServlet extends HttpServlet {
                     ServiceTypeRecord record = new ServiceTypeRecord();
                     record.serviceId = rs.getInt("service_id");
                     record.serviceName = rs.getString("service_name");
+                    record.estimatedDuration = resolveEstimatedDuration(rs);
                     return record;
                 }
             }
@@ -434,6 +426,39 @@ public class WalkInBookingServlet extends HttpServlet {
         return isBlank(value) ? null : value.trim();
     }
 
+    private int resolveEstimatedDuration(ResultSet rs) throws SQLException {
+        Integer duration = getOptionalInt(rs, "estimated_duration");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "duration_minutes");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "estimated_minutes");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "service_duration");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        return 60;
+    }
+
+    private Integer getOptionalInt(ResultSet rs, String columnName) {
+        try {
+            int value = rs.getInt(columnName);
+            return rs.wasNull() ? null : value;
+        } catch (SQLException e) {
+            return null;
+        }
+    }
+
     private static class CustomerRecord {
         int userId;
         String fullName;
@@ -452,5 +477,6 @@ public class WalkInBookingServlet extends HttpServlet {
     private static class ServiceTypeRecord {
         int serviceId;
         String serviceName;
+        int estimatedDuration;
     }
 }

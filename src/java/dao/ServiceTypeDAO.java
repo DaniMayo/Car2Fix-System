@@ -125,6 +125,69 @@ public class ServiceTypeDAO {
         return categories;
     }
 
+    public boolean createServiceType(ServiceType serviceType) {
+        String query = "INSERT INTO service_types (service_name, description, base_price, category) "
+                + "VALUES (?, ?, ?, ?)";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, serviceType.getServiceName());
+            pstmt.setString(2, serviceType.getDescription());
+            pstmt.setDouble(3, serviceType.getBasePrice());
+            pstmt.setString(4, emptyToNull(serviceType.getCategory()));
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public boolean updateServiceType(ServiceType serviceType) {
+        String query = "UPDATE service_types SET service_name = ?, description = ?, base_price = ?, category = ? "
+                + "WHERE service_id = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, serviceType.getServiceName());
+            pstmt.setString(2, serviceType.getDescription());
+            pstmt.setDouble(3, serviceType.getBasePrice());
+            pstmt.setString(4, emptyToNull(serviceType.getCategory()));
+            pstmt.setInt(5, serviceType.getServiceId());
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public boolean deleteServiceType(int serviceId) {
+        String query = "DELETE FROM service_types WHERE service_id = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setInt(1, serviceId);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public boolean isServiceTypeInUse(int serviceId) {
+        String query = "SELECT COUNT(*) FROM bookings WHERE service_type_id = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setInt(1, serviceId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return true;
+    }
+
     private Integer readEstimatedDuration(ResultSet rs) throws SQLException {
         Integer duration = getOptionalInt(rs, "estimated_duration");
         if (duration != null) {
@@ -162,6 +225,10 @@ public class ServiceTypeDAO {
             }
         }
         return false;
+    }
+
+    private String emptyToNull(String value) {
+        return value == null || value.trim().isEmpty() ? null : value.trim();
     }
 
 }

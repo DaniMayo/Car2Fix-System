@@ -47,10 +47,12 @@ public class AuthServlet extends HttpServlet {
             if ("customer".equals(userType) && user.getRoleId() == 3) {
                 validLogin = true;
                 redirectPage = "/customer/dashboard";
-            } else if ("staff".equals(userType) && (user.getRoleId() == 1 || user.getRoleId() == 2)) {
+            } else if ("staff".equals(userType) && (user.getRoleId() == 1 || user.getRoleId() == 2 || user.getRoleId() == 4)) {
                 validLogin = true;
                 if (user.getRoleId() == 1) {
-                    redirectPage = "/admin/dashboard.jsp";
+                    redirectPage = "/admin/dashboard";
+                } else if (user.getRoleId() == 4) {
+                    redirectPage = "/mechanic/dashboard";
                 } else {
                     redirectPage = "/staff/dashboard.jsp";
                 }

@@ -6,203 +6,138 @@
 
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Staff/Admin Login - Car2Fix</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            margin: 0;
-        }
-        
-        .login-container {
-            background: white;
-            border-radius: 15px;
-            padding: 40px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-            width: 100%;
-            max-width: 400px;
-        }
-        
-        .login-header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        
-        .login-header h2 {
-            color: #f5576c;
-            margin-bottom: 10px;
-        }
-        
-        .form-group {
-            margin-bottom: 20px;
-        }
-        
-        .form-group label {
-            display: block;
-            margin-bottom: 5px;
-            color: #555;
-            font-weight: 500;
-        }
-        
-        .form-control {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 16px;
-            transition: border-color 0.3s;
-            box-sizing: border-box;
-        }
-        
-        .form-control:focus {
-            outline: none;
-            border-color: #f5576c;
-        }
-
-        .password-wrapper { position: relative; }
-        .password-wrapper .form-control { padding-right: 80px; }
-        .toggle-password {
-            position: absolute;
-            right: 8px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: transparent;
-            border: none;
-            color: #f5576c;
-            cursor: pointer;
-            padding: 6px 8px;
-            border-radius: 6px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .toggle-password svg { width: 20px; height: 20px; display: block; }
-        .toggle-password:focus { outline: none; }
-        
-        .btn-login {
-            width: 100%;
-            padding: 14px;
-            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-        
-        .btn-login:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
-        }
-        
-        .error {
-            background-color: #ffebee;
-            color: #c62828;
-            padding: 10px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            text-align: center;
-        }
-        
-        .back-home {
-            text-align: center;
-            margin-top: 20px;
-        }
-        
-        .back-home a {
-            color: #666;
-            text-decoration: none;
-        }
-        
-        .back-home a:hover {
-            color: #f5576c;
-        }
-        
-        .note {
-            text-align: center;
-            margin-top: 15px;
-            color: #888;
-            font-size: 14px;
-        }
-    </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Car2Fix - Staff & Mechanic Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: {
+                            blue: '#0F172A',
+                            light: '#3B82F6'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
 </head>
-<body>
-    <div class="login-container">
-        <div class="login-header">
-            <h2>Staff/Admin Login</h2>
-            <p>Access the management system</p>
+<body class="bg-slate-900 min-h-screen flex flex-col justify-center items-center relative overflow-hidden font-sans">
+    <div class="absolute inset-0 z-0 opacity-10"
+         style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 30px 30px;">
+    </div>
+
+    <div class="relative z-10 w-full max-w-md bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-700">
+        <div class="bg-gray-100 px-8 py-4 border-b border-gray-200 flex justify-between items-center">
+            <div class="flex items-center gap-2 text-brand-blue">
+                <i class="fa-solid fa-wrench"></i>
+                <span class="font-bold text-lg tracking-tight">Car2Fix</span>
+            </div>
+            <div class="flex items-center gap-1.5 px-2 py-1 bg-amber-100 text-amber-800 rounded text-xs font-semibold border border-amber-200">
+                <i class="fa-solid fa-shield-halved"></i> ADMIN & STAFF
+            </div>
         </div>
-        
-        <% if (request.getAttribute("error") != null) { %>
-            <div class="error">
+
+        <div class="p-8">
+            <div class="mb-6">
+                <a href="${pageContext.request.contextPath}/index.jsp" class="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-sm font-medium text-gray-600 transition hover:border-gray-300 hover:bg-white hover:text-brand-blue">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    Back to Home
+                </a>
+            </div>
+
+            <div class="text-center mb-8">
+                <h2 class="text-2xl font-bold text-gray-900">Workshop Portal Access</h2>
+                
+            </div>
+
+            <% if (request.getAttribute("error") != null) { %>
+            <div class="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center">
                 <%= request.getAttribute("error") %>
             </div>
-        <% } %>
-        
-        <form action="${pageContext.request.contextPath}/auth" method="post">
-            <input type="hidden" name="action" value="login">
-            <input type="hidden" name="userType" value="staff">
-            
-            <div class="form-group">
-                <label for="username">Username</label>
-                <input type="text" id="username" name="username" class="form-control" required>
-            </div>
-            
-            <div class="form-group">
-                <label for="password">Password</label>
-                <div class="password-wrapper">
-                    <input type="password" id="password" name="password" class="form-control" required>
-                    <button type="button" class="toggle-password" aria-label="Show password">
-                        <svg class="icon-eye" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                        <svg class="icon-eye-slash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.79 21.79 0 0 1 5.06-6.11"/><path d="M1 1l22 22"/><path d="M9.88 9.88a3 3 0 0 0 4.24 4.24"/></svg>
-                    </button>
+            <% } %>
+
+            <form action="${pageContext.request.contextPath}/auth" method="post" class="space-y-6">
+                <input type="hidden" name="action" value="login">
+                <input type="hidden" name="userType" value="staff">
+
+                <div>
+                    <label for="username" class="block text-sm font-medium text-gray-700">Username</label>
+                    <div class="mt-1 relative rounded-md shadow-sm">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-user-tag text-gray-400"></i>
+                        </div>
+                        <input type="text" name="username" id="username" required class="focus:ring-brand-light focus:border-brand-light block w-full pl-10 sm:text-sm border-gray-300 rounded-lg py-2.5 border" placeholder="Enter username">
+                    </div>
                 </div>
+
+                <div>
+                    <label for="password" class="block text-sm font-medium text-gray-700">Password</label>
+                    <div class="mt-1 relative rounded-md shadow-sm">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-lock text-gray-400"></i>
+                        </div>
+                        <input type="password" name="password" id="password" required class="focus:ring-brand-light focus:border-brand-light block w-full pl-10 pr-12 sm:text-sm border-gray-300 rounded-lg py-2.5 border" placeholder="Enter password">
+                        <button type="button" id="togglePassword" class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-brand-light" aria-label="Show password">
+                            <i class="fa-regular fa-eye" id="eyeOpen"></i>
+                            <i class="fa-regular fa-eye-slash hidden" id="eyeClosed"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <input id="remember-device" name="remember-device" type="checkbox" class="h-4 w-4 text-brand-light focus:ring-brand-light border-gray-300 rounded">
+                        <label for="remember-device" class="ml-2 block text-sm text-gray-600">Trust this device</label>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-bold text-white bg-brand-blue hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900 transition items-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> Authenticate
+                </button>
+            </form>
+
+            <div class="mt-6 text-center">
+                <span class="text-sm text-gray-400">Lost your credentials? Contact IT Support.</span>
             </div>
-            
-            <button type="submit" class="btn-login">Login</button>
-        </form>
-        
-        <div class="back-home">
-            <a href="${pageContext.request.contextPath}/index.jsp">← Back to Home</a>
         </div>
-        
-        <div class="note">
-            Demo Staff: staff / staff123<br>
-            Demo Admin: admin / admin123
+
+        <div class="bg-gray-50 border-t border-gray-200 px-8 py-3 flex justify-between items-center text-xs text-gray-400">
+            <span>Workshop Portal</span>
+            <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                System Online
+            </div>
         </div>
     </div>
 
     <script>
-        (function(){
-            var btn = document.querySelector('.toggle-password');
-            if(!btn) return;
-            var input = document.getElementById('password');
-            var eye = btn.querySelector('.icon-eye');
-            var eyeSlash = btn.querySelector('.icon-eye-slash');
-            btn.addEventListener('click', function(){
-                var showing = input.type === 'text';
-                if(showing){
-                    input.type = 'password';
-                    btn.setAttribute('aria-label','Show password');
-                    if(eye) eye.style.display = '';
-                    if(eyeSlash) eyeSlash.style.display = 'none';
-                } else {
-                    input.type = 'text';
-                    btn.setAttribute('aria-label','Hide password');
-                    if(eye) eye.style.display = 'none';
-                    if(eyeSlash) eyeSlash.style.display = '';
-                }
+        (function () {
+            const button = document.getElementById('togglePassword');
+            const input = document.getElementById('password');
+            const eyeOpen = document.getElementById('eyeOpen');
+            const eyeClosed = document.getElementById('eyeClosed');
+
+            if (!button || !input) {
+                return;
+            }
+
+            button.addEventListener('click', function () {
+                const visible = input.type === 'text';
+                input.type = visible ? 'password' : 'text';
+                eyeOpen.classList.toggle('hidden', !visible);
+                eyeClosed.classList.toggle('hidden', visible);
+                button.setAttribute('aria-label', visible ? 'Show password' : 'Hide password');
             });
         })();
     </script>
-
 </body>
 </html>

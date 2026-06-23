@@ -116,7 +116,7 @@
         <div class="user-info">
             <span>Welcome, <%= user.getFullName() %> (<%= user.getRoleName() %>)</span>
             <% if (user.getRoleId() == 1) { %>
-                <a href="${pageContext.request.contextPath}/admin/dashboard.jsp" class="admin-link" style="color: white; text-decoration: none; background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 5px;">Admin Panel</a>
+                <a href="${pageContext.request.contextPath}/admin/dashboard" class="admin-link" style="color: white; text-decoration: none; background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 5px;">Admin Panel</a>
             <% } %>
             <form action="${pageContext.request.contextPath}/auth" method="post" style="display: inline;">
                 <input type="hidden" name="action" value="logout">

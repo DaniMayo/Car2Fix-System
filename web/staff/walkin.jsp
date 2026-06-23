@@ -471,7 +471,7 @@
                                 <i class="fas fa-calendar-day"></i>
                                 <div>
                                     <strong>Conflict check</strong>
-                                    <div style="color: #6b7280; margin-top: 4px;">The page blocks duplicate bookings for the same vehicle on the same date and time slot.</div>
+                                    <div style="color: #6b7280; margin-top: 4px;">The page blocks overlapping active bookings for the same vehicle based on the service duration.</div>
                                 </div>
                             </div>
                         </div>

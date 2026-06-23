@@ -30,6 +30,8 @@
             Connection conn = null;
             PreparedStatement ps = null;
             ResultSet rs = null;
+            String frontdeskBookingError = (String) session.getAttribute("frontdeskBookingError");
+            session.removeAttribute("frontdeskBookingError");
 
             try {
                 conn = DBConnection.getConnection();
@@ -150,6 +152,12 @@
                     </div>
                 </div>
             </div>
+
+            <% if (frontdeskBookingError != null) { %>
+            <div style="margin-bottom: 18px; padding: 14px 16px; border-radius: 8px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b;">
+                <%= frontdeskBookingError %>
+            </div>
+            <% } %>
 
             <!-- Quick Actions -->
             <div class="quick-actions">
@@ -393,7 +401,7 @@
                                     + "JOIN users u ON v.user_id = u.user_id "
                                     + "LEFT JOIN service_types st ON b.service_type_id = st.service_id "
                                     + "LEFT JOIN users m ON j.mechanic_id = m.user_id "
-                                    + "WHERE j.status IN ('Pending', 'In Progress') "
+                                    + "WHERE j.status IN ('Assigned', 'Pending', 'In Progress') "
                                     + "ORDER BY "
                                     + "CASE j.status "
                                     + "  WHEN 'In Progress' THEN 1 "

@@ -41,6 +41,8 @@
     Connection conn = null;
     PreparedStatement ps = null;
     ResultSet rs = null;
+    String frontdeskBookingError = (String) session.getAttribute("frontdeskBookingError");
+    session.removeAttribute("frontdeskBookingError");
 
     try {
         conn = DBConnection.getConnection();
@@ -120,6 +122,10 @@
                     </button>
                 </div>
             </div>
+
+            <% if (frontdeskBookingError != null) { %>
+                <div class="alert-box alert-error" style="margin-bottom: 18px;"><%= esc(frontdeskBookingError) %></div>
+            <% } %>
 
             <div class="stats-grid">
                 <div class="stat-card"><div class="stat-icon"><i class="fas fa-list"></i></div><div class="stat-info"><h3>Total</h3><div class="stat-number"><%= totalBookings %></div></div></div>

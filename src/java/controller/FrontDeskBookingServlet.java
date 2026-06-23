@@ -10,6 +10,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 @WebServlet("/frontdesk/bookings/*")
 public class FrontDeskBookingServlet extends HttpServlet {
@@ -34,6 +35,7 @@ public class FrontDeskBookingServlet extends HttpServlet {
     }
 
     private void handleBookingAction(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        HttpSession session = request.getSession();
         String action = request.getParameter("action");
         String bookingId = request.getParameter("bookingId");
 
@@ -42,38 +44,40 @@ public class FrontDeskBookingServlet extends HttpServlet {
             return;
         }
 
-        switch (action) {
-            case "save":
-                handleEdit(request, bookingId);
-                handleUpdateStatus(request, bookingId);
-                break;
-            case "confirm":
-            case "accept":
-                bookingDAO.updateBookingStatus(bookingId, "Confirmed", request.getParameter("staffNotes"));
-                break;
-            case "reject":
-                bookingDAO.updateBookingStatus(bookingId, "Rejected",
-                        combineNotes(request.getParameter("reason"), request.getParameter("staffNotes")));
-                break;
-            case "cancel":
-                bookingDAO.cancelBooking(bookingId,
-                        combineNotes(request.getParameter("reason"), request.getParameter("staffNotes")));
-                break;
-            case "complete":
-                bookingDAO.updateBookingStatus(bookingId, "Completed", request.getParameter("staffNotes"));
-                break;
-            case "updateStatus":
-                handleUpdateStatus(request, bookingId);
-                break;
-            case "edit":
-                handleEdit(request, bookingId);
-                break;
-            case "createJobOrder":
-                bookingDAO.updateBookingStatus(bookingId, "Confirmed", request.getParameter("staffNotes"));
-                jobOrderDAO.createJobOrderFromBooking(bookingId);
-                break;
-            default:
-                break;
+        try {
+            switch (action) {
+                case "save":
+                    handleSave(request, bookingId);
+                    break;
+                case "confirm":
+                case "accept":
+                    bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, "Confirmed", request.getParameter("staffNotes"));
+                    break;
+                case "reject":
+                    bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, "Rejected",
+                            combineNotes(request.getParameter("reason"), request.getParameter("staffNotes")));
+                    break;
+                case "cancel":
+                    bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, "Cancelled",
+                            combineNotes(request.getParameter("reason"), request.getParameter("staffNotes")));
+                    break;
+                case "complete":
+                    bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, "Completed", request.getParameter("staffNotes"));
+                    break;
+                case "updateStatus":
+                    handleUpdateStatus(request, bookingId);
+                    break;
+                case "edit":
+                    handleEdit(request, bookingId);
+                    break;
+                case "createJobOrder":
+                    bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, "Confirmed", request.getParameter("staffNotes"));
+                    break;
+                default:
+                    break;
+            }
+        } catch (IllegalStateException e) {
+            session.setAttribute("frontdeskBookingError", e.getMessage());
         }
 
         response.sendRedirect(resolveReturnUrl(request));
@@ -84,14 +88,19 @@ public class FrontDeskBookingServlet extends HttpServlet {
         if (status == null || status.trim().isEmpty()) {
             return;
         }
-        bookingDAO.updateBookingStatus(bookingId, status.trim(), request.getParameter("staffNotes"));
+        bookingDAO.updateBookingStatusWithJobOrderSync(bookingId, status.trim(), request.getParameter("staffNotes"));
     }
 
     private void handleEdit(HttpServletRequest request, String bookingId) {
+        handleSave(request, bookingId);
+    }
+
+    private void handleSave(HttpServletRequest request, String bookingId) {
         String requestedDate = request.getParameter("requestedDate");
         String requestedTime = request.getParameter("requestedTime");
         String serviceTypeId = request.getParameter("serviceTypeId");
         String serviceType = request.getParameter("serviceType");
+        String status = request.getParameter("status");
 
         if (requestedDate == null || requestedDate.trim().isEmpty()
                 || requestedTime == null || requestedTime.trim().isEmpty()) {
@@ -103,14 +112,15 @@ public class FrontDeskBookingServlet extends HttpServlet {
             parsedServiceTypeId = Integer.parseInt(serviceTypeId);
         }
 
-        bookingDAO.updateBookingDetails(
+        bookingDAO.saveFrontDeskBooking(
                 bookingId,
                 parsedServiceTypeId,
                 serviceType,
                 Date.valueOf(requestedDate),
                 Time.valueOf(requestedTime + ":00"),
                 request.getParameter("notes"),
-                request.getParameter("staffNotes")
+                request.getParameter("staffNotes"),
+                status
         );
     }
 

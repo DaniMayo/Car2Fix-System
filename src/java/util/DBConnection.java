@@ -10,6 +10,7 @@ import java.sql.SQLException;
 
 public class DBConnection {
     private static Connection connection = null;
+    private static final String DB_NAME = "car2fix_v6_seedcheck";
     
     public static Connection getConnection() {
         try {
@@ -24,7 +25,7 @@ public class DBConnection {
         if (connection == null) {
             try {
                 Class.forName("com.mysql.cj.jdbc.Driver");
-                String url = "jdbc:mysql://localhost:3306/car2fix_v6?useSSL=false&serverTimezone=UTC";
+                String url = "jdbc:mysql://localhost:3306/" + DB_NAME + "?useSSL=false&serverTimezone=UTC";
                 String username = "root";
                 String password = "";
                 

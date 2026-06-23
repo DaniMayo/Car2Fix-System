@@ -15,6 +15,7 @@
     <h2>Database Connection Test</h2>
     
     <%
+        String dbName = "car2fix_v6_seedcheck";
         Connection conn = null;
         try {
             // Test 1: Load Driver
@@ -23,8 +24,8 @@
             out.println("<p style='color:green'>✓ MySQL Driver loaded successfully</p>");
             
             // Test 2: Connection
-            out.println("<h3>2. Testing Connection to car2fix_v6</h3>");
-            String url = "jdbc:mysql://localhost:3306/car2fix_v6?useSSL=false&serverTimezone=UTC";
+            out.println("<h3>2. Testing Connection to " + dbName + "</h3>");
+            String url = "jdbc:mysql://localhost:3306/" + dbName + "?useSSL=false&serverTimezone=UTC";
             String user = "root";
             String password = "";
             
@@ -120,7 +121,7 @@
     <h3>Common Solutions:</h3>
     <ol>
         <li>Make sure MySQL is running in XAMPP</li>
-        <li>Verify database name is 'car2fix_v6'</li>
+        <li>Verify database name is 'car2fix_v6_seedcheck'</li>
         <li>Check if 'vehicles' table exists with correct structure</li>
         <li>Default XAMPP: username='root', password='' (empty)</li>
         <li>Check MySQL port (default: 3306)</li>

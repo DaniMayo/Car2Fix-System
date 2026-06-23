@@ -173,7 +173,7 @@ public class SettingsServlet extends HttpServlet {
         
         if (success) {
             // Update user object in session
-            user.setPassword(newPassword);
+            user.setPassword(null);
             session.setAttribute("user", user);
             session.setAttribute("passwordSuccess", "Password changed successfully!");
         } else {

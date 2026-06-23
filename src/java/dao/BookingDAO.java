@@ -9,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 
 public class BookingDAO {
+    private static final int DEFAULT_ESTIMATED_DURATION_MINUTES = 60;
+    private final JobOrderDAO jobOrderDAO = new JobOrderDAO();
+
     // Get recent bookings for a user
     public List<Booking> getRecentBookingsByUserId(int userId, int limit) {
         List<Booking> bookings = new ArrayList<>();
@@ -350,48 +353,17 @@ public class BookingDAO {
 
     // Check for booking conflicts
     public boolean hasBookingConflict(String vehicleId, Date requestedDate, Time requestedTime) {
-        return hasBookingConflict(vehicleId, requestedDate, requestedTime, 60);
+        return hasBookingConflict(vehicleId, requestedDate, requestedTime, DEFAULT_ESTIMATED_DURATION_MINUTES);
     }
 
     // Check for booking conflicts using the requested service duration in minutes
     public boolean hasBookingConflict(String vehicleId, Date requestedDate, Time requestedTime, int requestedDuration) {
-        Connection conn = null;
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-        boolean hasConflict = false;
-        String query = "SELECT COUNT(*) FROM bookings "
-                + "WHERE vehicle_id = ? "
-                + "AND requested_date = ? "
-                + "AND requested_time = ? "
-                + "AND status IN ('Pending', 'Confirmed', 'In Progress')";
-
-        try {
-            conn = DBConnection.getConnection();
-            pstmt = conn.prepareStatement(query);
-            pstmt.setString(1, vehicleId);
-            pstmt.setDate(2, requestedDate);
-            pstmt.setTime(3, requestedTime);
-
-            rs = pstmt.executeQuery();
-            if (rs.next() && rs.getInt(1) > 0) {
-                hasConflict = true;
-            }
-
+        try (Connection conn = DBConnection.getConnection()) {
+            return hasBookingConflict(conn, vehicleId, requestedDate, requestedTime, requestedDuration, null);
         } catch (SQLException e) {
             e.printStackTrace();
-        } finally {
-            try {
-                if (rs != null) {
-                    rs.close();
-                }
-                if (pstmt != null) {
-                    pstmt.close();
-                }
-            } catch (SQLException e) {
-                e.printStackTrace();
-            }
         }
-        return hasConflict;
+        return false;
     }
 
     // Get booking statistics for a user
@@ -524,6 +496,76 @@ public class BookingDAO {
         }
 
         return success;
+    }
+
+    public boolean updateBookingStatusWithJobOrderSync(String bookingId, String status, String staffNotes) {
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            BookingContext context = getBookingContext(conn, bookingId);
+            if (context == null) {
+                conn.rollback();
+                return false;
+            }
+
+            updateBookingRecord(conn, bookingId, context.serviceTypeId, context.serviceType,
+                    context.requestedDate, context.requestedTime, context.notes, staffNotes, status);
+            jobOrderDAO.syncJobOrderWithBooking(conn, bookingId, status, context.requestedDate, context.requestedTime);
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            rollbackQuietly(conn);
+            e.printStackTrace();
+        } finally {
+            resetAutoCommitAndClose(conn);
+        }
+        return false;
+    }
+
+    public boolean saveFrontDeskBooking(String bookingId, Integer serviceTypeId, String serviceType,
+            Date requestedDate, Time requestedTime, String notes, String staffNotes, String status) {
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            BookingContext current = getBookingContext(conn, bookingId);
+            if (current == null) {
+                conn.rollback();
+                return false;
+            }
+
+            Integer effectiveServiceTypeId = serviceTypeId != null ? serviceTypeId : current.serviceTypeId;
+            String effectiveServiceType = serviceType != null && !serviceType.trim().isEmpty()
+                    ? serviceType.trim() : current.serviceType;
+            Date effectiveDate = requestedDate != null ? requestedDate : current.requestedDate;
+            Time effectiveTime = requestedTime != null ? requestedTime : current.requestedTime;
+            String effectiveNotes = notes != null ? notes : current.notes;
+            String effectiveStaffNotes = staffNotes != null ? staffNotes : current.staffNotes;
+            String effectiveStatus = status != null && !status.trim().isEmpty() ? status.trim() : current.status;
+
+            int requestedDuration = resolveEstimatedDuration(conn, effectiveServiceTypeId);
+            if (hasBookingConflict(conn, current.vehicleId, effectiveDate, effectiveTime, requestedDuration, bookingId)) {
+                conn.rollback();
+                throw new IllegalStateException("This booking overlaps another active booking for the same vehicle.");
+            }
+
+            updateBookingRecord(conn, bookingId, effectiveServiceTypeId, effectiveServiceType,
+                    effectiveDate, effectiveTime, effectiveNotes, effectiveStaffNotes, effectiveStatus);
+            jobOrderDAO.syncJobOrderWithBooking(conn, bookingId, effectiveStatus, effectiveDate, effectiveTime);
+
+            conn.commit();
+            return true;
+        } catch (SQLException e) {
+            rollbackQuietly(conn);
+            e.printStackTrace();
+        } finally {
+            resetAutoCommitAndClose(conn);
+        }
+        return false;
     }
 
     // Cancel a booking
@@ -739,50 +781,18 @@ public class BookingDAO {
     // Get available time slots for a specific date
     public List<String> getAvailableTimeSlots(String vehicleId, Date date, int serviceDuration) {
         List<String> availableSlots = new ArrayList<>();
-        Connection conn = null;
-        PreparedStatement pstmt = null;
-        ResultSet rs = null;
-
-        // Generate all possible time slots
         String[] allSlots = {"09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
             "14:00", "14:30", "15:00", "15:30", "16:00", "16:30"};
 
-        try {
-            conn = DBConnection.getConnection();
-            String query = "SELECT COUNT(*) FROM bookings "
-                    + "WHERE vehicle_id = ? "
-                    + "AND requested_date = ? "
-                    + "AND requested_time = ? "
-                    + "AND status IN ('Pending', 'Confirmed', 'In Progress')";
-
-            // Check each slot for conflicts
+        try (Connection conn = DBConnection.getConnection()) {
             for (String slot : allSlots) {
                 Time slotTime = Time.valueOf(slot + ":00");
-
-                pstmt = conn.prepareStatement(query);
-                pstmt.setString(1, vehicleId);
-                pstmt.setDate(2, date);
-                pstmt.setTime(3, slotTime);
-
-                rs = pstmt.executeQuery();
-                if (rs.next() && rs.getInt(1) == 0) {
+                if (!hasBookingConflict(conn, vehicleId, date, slotTime, serviceDuration, null)) {
                     availableSlots.add(slot);
                 }
-
-                rs.close();
-                pstmt.close();
             }
-
         } catch (SQLException e) {
             e.printStackTrace();
-        } finally {
-            try {
-                if (conn != null) {
-                    conn.close();
-                }
-            } catch (SQLException e) {
-                e.printStackTrace();
-            }
         }
         return availableSlots;
     }
@@ -857,5 +867,185 @@ public class BookingDAO {
             }
         }
         return false;
+    }
+
+    private boolean hasBookingConflict(Connection conn, String vehicleId, Date requestedDate, Time requestedTime,
+            int requestedDuration, String excludeBookingId) throws SQLException {
+        if (vehicleId == null || requestedDate == null || requestedTime == null) {
+            return false;
+        }
+
+        StringBuilder query = new StringBuilder("SELECT b.booking_id, b.requested_time, b.service_type_id, st.* "
+                + "FROM bookings b "
+                + "LEFT JOIN service_types st ON b.service_type_id = st.service_id "
+                + "WHERE b.vehicle_id = ? "
+                + "AND b.requested_date = ? "
+                + "AND b.status IN ('Pending', 'Confirmed', 'In Progress')");
+        if (excludeBookingId != null && !excludeBookingId.trim().isEmpty()) {
+            query.append(" AND b.booking_id <> ?");
+        }
+
+        long requestedStart = requestedTime.getTime();
+        long requestedEnd = requestedStart + (long) Math.max(requestedDuration, DEFAULT_ESTIMATED_DURATION_MINUTES) * 60000L;
+
+        try (PreparedStatement pstmt = conn.prepareStatement(query.toString())) {
+            int index = 1;
+            pstmt.setString(index++, vehicleId);
+            pstmt.setDate(index++, requestedDate);
+            if (excludeBookingId != null && !excludeBookingId.trim().isEmpty()) {
+                pstmt.setString(index++, excludeBookingId);
+            }
+
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    Time existingTime = rs.getTime("requested_time");
+                    if (existingTime == null) {
+                        continue;
+                    }
+
+                    int existingDuration = resolveEstimatedDuration(rs);
+                    long existingStart = existingTime.getTime();
+                    long existingEnd = existingStart + (long) existingDuration * 60000L;
+                    if (requestedStart < existingEnd && existingStart < requestedEnd) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private int resolveEstimatedDuration(Connection conn, Integer serviceTypeId) throws SQLException {
+        if (serviceTypeId == null) {
+            return DEFAULT_ESTIMATED_DURATION_MINUTES;
+        }
+
+        String query = "SELECT * FROM service_types WHERE service_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setInt(1, serviceTypeId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    return resolveEstimatedDuration(rs);
+                }
+            }
+        }
+
+        return DEFAULT_ESTIMATED_DURATION_MINUTES;
+    }
+
+    private int resolveEstimatedDuration(ResultSet rs) throws SQLException {
+        Integer duration = getOptionalInt(rs, "estimated_duration");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "duration_minutes");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "estimated_minutes");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        duration = getOptionalInt(rs, "service_duration");
+        if (duration != null && duration > 0) {
+            return duration;
+        }
+
+        return DEFAULT_ESTIMATED_DURATION_MINUTES;
+    }
+
+    private BookingContext getBookingContext(Connection conn, String bookingId) throws SQLException {
+        String query = "SELECT booking_id, vehicle_id, service_type_id, service_type, requested_date, requested_time, "
+                + "status, notes, staff_notes "
+                + "FROM bookings WHERE booking_id = ?";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, bookingId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    BookingContext context = new BookingContext();
+                    context.bookingId = rs.getString("booking_id");
+                    context.vehicleId = rs.getString("vehicle_id");
+                    context.serviceTypeId = getOptionalInt(rs, "service_type_id");
+                    context.serviceType = rs.getString("service_type");
+                    context.requestedDate = rs.getDate("requested_date");
+                    context.requestedTime = rs.getTime("requested_time");
+                    context.status = rs.getString("status");
+                    context.notes = rs.getString("notes");
+                    context.staffNotes = rs.getString("staff_notes");
+                    return context;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void updateBookingRecord(Connection conn, String bookingId, Integer serviceTypeId, String serviceType,
+            Date requestedDate, Time requestedTime, String notes, String staffNotes, String status) throws SQLException {
+        StringBuilder query = new StringBuilder("UPDATE bookings SET service_type_id = ?, service_type = ?, requested_date = ?, "
+                + "requested_time = ?, notes = ?, staff_notes = ?, status = ?");
+
+        if ("Confirmed".equals(status) || "In Progress".equals(status) || "Completed".equals(status)) {
+            query.append(", confirmed_at = COALESCE(confirmed_at, NOW())");
+        }
+        if ("Completed".equals(status)) {
+            query.append(", completed_at = NOW()");
+        }
+        query.append(" WHERE booking_id = ?");
+
+        try (PreparedStatement pstmt = conn.prepareStatement(query.toString())) {
+            if (serviceTypeId != null) {
+                pstmt.setInt(1, serviceTypeId);
+            } else {
+                pstmt.setNull(1, Types.INTEGER);
+            }
+            pstmt.setString(2, serviceType);
+            pstmt.setDate(3, requestedDate);
+            pstmt.setTime(4, requestedTime);
+            pstmt.setString(5, notes);
+            pstmt.setString(6, staffNotes);
+            pstmt.setString(7, status);
+            pstmt.setString(8, bookingId);
+            pstmt.executeUpdate();
+        }
+    }
+
+    private void rollbackQuietly(Connection conn) {
+        if (conn == null) {
+            return;
+        }
+        try {
+            conn.rollback();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void resetAutoCommitAndClose(Connection conn) {
+        if (conn == null) {
+            return;
+        }
+        try {
+            conn.setAutoCommit(true);
+            conn.close();
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private static class BookingContext {
+        private String bookingId;
+        private String vehicleId;
+        private Integer serviceTypeId;
+        private String serviceType;
+        private Date requestedDate;
+        private Time requestedTime;
+        private String status;
+        private String notes;
+        private String staffNotes;
     }
 }

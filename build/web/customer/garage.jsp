@@ -43,6 +43,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>My Garage - Car2Fix</title>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/customer/customer-ui.css">
         <style>
             * {
                 margin: 0;
@@ -312,7 +313,7 @@
                 transition: all 0.3s;
                 display: flex;
                 flex-direction: column;
-                min-height: 100%;
+                height: 100%;
             }
 
             .vehicle-card:hover {
@@ -327,6 +328,8 @@
                 align-items: center;
                 justify-content: center;
                 overflow: hidden;
+                flex-shrink: 0;
+                position: relative;
             }
 
             .vehicle-image img {
@@ -442,65 +445,102 @@
                 display: flex;
                 gap: 10px;
                 margin-top: auto;
+                flex-wrap: wrap;
             }
 
             .action-btn {
-                flex: 1;
-                padding: 10px;
-                border-radius: 6px;
-                border: none;
+                flex: 1 1 calc(33.333% - 7px);
+                padding: 11px 14px;
+                border-radius: 10px;
+                border: 1px solid transparent;
                 cursor: pointer;
-                font-size: 14px;
-                font-weight: 500;
+                font-size: 13px;
+                font-weight: 600;
                 transition: all 0.3s;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 8px;
-                min-height: 44px;
+                gap: 7px;
+                min-height: 42px;
                 box-sizing: border-box;
+                text-decoration: none;
+                letter-spacing: 0.01em;
             }
 
             .btn-service {
-                background: #10b981;
+                background: #1f3c88;
                 color: white;
+                box-shadow: 0 10px 20px rgba(31, 60, 136, 0.18);
             }
 
             .btn-service:hover {
-                background: #0da271;
+                background: #17306f;
+                transform: translateY(-1px);
             }
 
             .btn-service:disabled {
                 background: #d1d5db;
                 color: #6b7280;
+                box-shadow: none;
                 cursor: not-allowed;
             }
 
             .btn-edit {
-                background: #4e54c8;
-                color: white;
+                background: #f8fafc;
+                color: #1f3c88;
+                border-color: #d7dfef;
             }
 
             .btn-edit:hover {
-                background: #3a3fa0;
+                background: #eef3fb;
+                border-color: #bdd0ef;
             }
 
             .btn-delete {
-                background: #ff6b6b;
-                color: white;
+                background: #fff5f5;
+                color: #c24141;
+                border-color: #f3c4c4;
             }
 
             .btn-delete:hover {
-                background: #ff4757;
+                background: #feeaea;
+                border-color: #e8a3a3;
             }
 
             .btn-restore {
-                background: #20c997;
-                color: white;
+                background: #e8f7ef;
+                color: #1f7a4d;
+                border-color: #bfe6cf;
             }
 
             .btn-restore:hover {
-                background: #1ba87e;
+                background: #dbf2e5;
+                border-color: #9ed5b8;
+            }
+
+            .action-btn i {
+                font-size: 12px;
+            }
+
+            .action-btn:focus-visible {
+                outline: 3px solid rgba(31, 60, 136, 0.18);
+                outline-offset: 2px;
+            }
+
+            .action-btn:disabled:hover {
+                transform: none;
+            }
+
+            @media (max-width: 960px) {
+                .action-btn {
+                    flex-basis: calc(50% - 5px);
+                }
+            }
+
+            @media (max-width: 560px) {
+                .action-btn {
+                    flex-basis: 100%;
+                }
             }
 
             /* Removed Vehicles Section */
@@ -734,12 +774,6 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="${pageContext.request.contextPath}/customer/add-vehicle.jsp" class="nav-link">
-                        <i class="fas fa-plus-circle"></i>
-                        <span>Add Vehicle</span>
-                    </a>
-                </li>
-                <li class="nav-item">
                     <a href="${pageContext.request.contextPath}/customer/booking" class="nav-link">
                         <i class="fas fa-calendar-alt"></i>
                         <span>Appointments</span>
@@ -907,7 +941,7 @@
                             String photoPath = request.getContextPath() + "/" + vehicle.getCarPhoto();
                     %>
                     <img src="<%= photoPath%>" alt="<%= vehicle.getBrandModel()%>" 
-                         onerror="this.style.display='none'; this.parentElement.innerHTML='<div class=\"placeholder\"><i class=\"fas fa-car\"></i></div>
+                         onerror="this.onerror=null; this.parentElement.innerHTML='<div class=&quot;placeholder&quot;><i class=&quot;fas fa-car&quot;></i></div>';">
                     <% } else { %>
                     <div class="placeholder">
                         <i class="fas fa-car"></i>
