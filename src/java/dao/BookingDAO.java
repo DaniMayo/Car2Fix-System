@@ -217,7 +217,6 @@ public class BookingDAO {
     // Create a new booking
     public boolean createBooking(Booking booking) {
         Connection conn = null;
-        PreparedStatement pstmt = null;
         boolean success = false;
 
         // Generate booking ID
@@ -226,31 +225,47 @@ public class BookingDAO {
 
         try {
             conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
             String query = "INSERT INTO bookings (booking_id, vehicle_id, service_type_id, service_type, "
                     + "requested_date, requested_time, status, notes, booked_at, is_active) "
                     + "VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, NOW(), 1)";
-            pstmt = conn.prepareStatement(query);
-            pstmt.setString(1, bookingId);
-            pstmt.setString(2, booking.getVehicleId());
-            if (booking.getServiceTypeId() != null) {
-                pstmt.setInt(3, booking.getServiceTypeId());
-            } else {
-                pstmt.setNull(3, Types.INTEGER);
+            try (PreparedStatement pstmt = conn.prepareStatement(query)) {
+                pstmt.setString(1, bookingId);
+                pstmt.setString(2, booking.getVehicleId());
+                if (booking.getServiceTypeId() != null) {
+                    pstmt.setInt(3, booking.getServiceTypeId());
+                } else {
+                    pstmt.setNull(3, Types.INTEGER);
+                }
+                pstmt.setString(4, booking.getServiceType());
+                pstmt.setDate(5, booking.getRequestedDate());
+                pstmt.setTime(6, booking.getRequestedTime());
+                pstmt.setString(7, booking.getNotes());
+                success = pstmt.executeUpdate() > 0;
             }
-            pstmt.setString(4, booking.getServiceType());
-            pstmt.setDate(5, booking.getRequestedDate());
-            pstmt.setTime(6, booking.getRequestedTime());
-            pstmt.setString(7, booking.getNotes());
 
-            int rows = pstmt.executeUpdate();
-            success = rows > 0;
+            if (success) {
+                saveBookingServices(conn, bookingId, booking.getServiceTypeIds());
+                conn.commit();
+            } else {
+                conn.rollback();
+            }
 
         } catch (SQLException e) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    rollbackEx.printStackTrace();
+                }
+            }
             e.printStackTrace();
         } finally {
             try {
-                if (pstmt != null) {
-                    pstmt.close();
+                if (conn != null) {
+                    conn.setAutoCommit(true);
+                    conn.close();
                 }
             } catch (SQLException e) {
                 e.printStackTrace();
@@ -1047,5 +1062,24 @@ public class BookingDAO {
         private String status;
         private String notes;
         private String staffNotes;
+    }
+
+    private void saveBookingServices(Connection conn, String bookingId, List<Integer> serviceTypeIds) throws SQLException {
+        if (serviceTypeIds == null || serviceTypeIds.isEmpty()) {
+            return;
+        }
+
+        String insertSql = "INSERT INTO booking_services (booking_id, service_type_id) VALUES (?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(insertSql)) {
+            for (Integer serviceTypeId : serviceTypeIds) {
+                if (serviceTypeId == null) {
+                    continue;
+                }
+                pstmt.setString(1, bookingId);
+                pstmt.setInt(2, serviceTypeId);
+                pstmt.addBatch();
+            }
+            pstmt.executeBatch();
+        }
     }
 }

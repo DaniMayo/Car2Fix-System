@@ -3,10 +3,13 @@ package dao;
 import util.DBConnection;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.sql.Date;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -21,6 +24,7 @@ public class AdminDashboardDAO {
         stats.put("totalVehicles", 0);
         stats.put("totalBookingsThisMonth", 0);
         stats.put("totalRevenueThisMonth", BigDecimal.ZERO);
+        stats.put("totalRevenueAllTime", BigDecimal.ZERO);
         stats.put("previousMonthRevenue", BigDecimal.ZERO);
         stats.put("pendingBookings", 0);
         stats.put("activeMechanicsOnDuty", 0);
@@ -40,6 +44,8 @@ public class AdminDashboardDAO {
                 + " WHERE payment_status = 'Paid' "
                 + " AND YEAR(COALESCE(DATE(payment_date), gen_date)) = YEAR(CURDATE()) "
                 + " AND MONTH(COALESCE(DATE(payment_date), gen_date)) = MONTH(CURDATE())) AS month_revenue, "
+                + "(SELECT COALESCE(SUM(total_amount), 0) FROM payments "
+                + " WHERE payment_status = 'Paid') AS all_time_revenue, "
                 + "(SELECT COALESCE(SUM(total_amount), 0) FROM payments "
                 + " WHERE payment_status = 'Paid' "
                 + " AND YEAR(COALESCE(DATE(payment_date), gen_date)) = YEAR(DATE_SUB(CURDATE(), INTERVAL 1 MONTH)) "
@@ -63,12 +69,14 @@ public class AdminDashboardDAO {
              ResultSet rs = ps.executeQuery()) {
             if (rs.next()) {
                 BigDecimal monthRevenue = valueOrZero(rs.getBigDecimal("month_revenue"));
+                BigDecimal allTimeRevenue = valueOrZero(rs.getBigDecimal("all_time_revenue"));
                 BigDecimal previousMonthRevenue = valueOrZero(rs.getBigDecimal("previous_month_revenue"));
 
                 stats.put("totalUsers", rs.getInt("total_users"));
                 stats.put("totalVehicles", rs.getInt("total_vehicles"));
                 stats.put("totalBookingsThisMonth", rs.getInt("month_bookings"));
                 stats.put("totalRevenueThisMonth", monthRevenue);
+                stats.put("totalRevenueAllTime", allTimeRevenue);
                 stats.put("previousMonthRevenue", previousMonthRevenue);
                 stats.put("pendingBookings", rs.getInt("pending_bookings"));
                 stats.put("activeMechanicsOnDuty", rs.getInt("active_mechanics"));
@@ -179,6 +187,11 @@ public class AdminDashboardDAO {
     }
 
     public Map<String, Object> getFinancialSummary() {
+        LocalDate today = LocalDate.now();
+        return getFinancialSummary(today.getYear(), today.getMonthValue());
+    }
+
+    public Map<String, Object> getFinancialSummary(int year, int month) {
         Map<String, Object> stats = new HashMap<>();
         stats.put("grossRevenue", BigDecimal.ZERO);
         stats.put("partsCost", BigDecimal.ZERO);
@@ -189,7 +202,10 @@ public class AdminDashboardDAO {
 
         String sql = "SELECT "
                 + "COALESCE(SUM(p.total_amount), 0) AS gross_revenue, "
-                + "COALESCE(SUM(COALESCE(j.labor_cost, 0)), 0) AS booked_labor_revenue, "
+                + "COALESCE(SUM(CASE "
+                + "    WHEN j.labor_cost IS NOT NULL THEN j.labor_cost "
+                + "    ELSE GREATEST(p.total_amount - COALESCE(parts_cost.total_parts_cost, 0), 0) "
+                + "END), 0) AS labor_revenue, "
                 + "COALESCE(SUM(COALESCE(parts_cost.total_parts_cost, 0)), 0) AS parts_cost "
                 + "FROM payments p "
                 + "LEFT JOIN job_orders j ON j.job_order_id = p.job_order_id "
@@ -200,40 +216,44 @@ public class AdminDashboardDAO {
                 + " GROUP BY jop.job_order_id"
                 + ") parts_cost ON parts_cost.job_order_id = p.job_order_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE())";
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ?";
 
         String previousSql = "SELECT COALESCE(SUM(total_amount), 0) AS previous_revenue "
                 + "FROM payments "
                 + "WHERE payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(payment_date), gen_date)) = YEAR(DATE_SUB(CURDATE(), INTERVAL 1 MONTH)) "
-                + "AND MONTH(COALESCE(DATE(payment_date), gen_date)) = MONTH(DATE_SUB(CURDATE(), INTERVAL 1 MONTH))";
+                + "AND YEAR(COALESCE(DATE(payment_date), gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(payment_date), gen_date)) = ?";
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
-             PreparedStatement previousPs = conn.prepareStatement(previousSql);
-             ResultSet rs = ps.executeQuery();
-             ResultSet previousRs = previousPs.executeQuery()) {
-
+             PreparedStatement previousPs = conn.prepareStatement(previousSql)) {
+            YearMonth previousMonth = YearMonth.of(year, month).minusMonths(1);
+            ps.setInt(1, year);
+            ps.setInt(2, month);
+            previousPs.setInt(1, previousMonth.getYear());
+            previousPs.setInt(2, previousMonth.getMonthValue());
             BigDecimal previousRevenue = BigDecimal.ZERO;
-            if (previousRs.next()) {
-                previousRevenue = valueOrZero(previousRs.getBigDecimal("previous_revenue"));
+            try (ResultSet previousRs = previousPs.executeQuery()) {
+                if (previousRs.next()) {
+                    previousRevenue = valueOrZero(previousRs.getBigDecimal("previous_revenue"));
+                }
             }
 
-            if (rs.next()) {
-                BigDecimal grossRevenue = valueOrZero(rs.getBigDecimal("gross_revenue"));
-                BigDecimal partsCost = valueOrZero(rs.getBigDecimal("parts_cost"));
-                BigDecimal storedLabor = valueOrZero(rs.getBigDecimal("booked_labor_revenue"));
-                BigDecimal derivedLabor = grossRevenue.subtract(partsCost).max(BigDecimal.ZERO);
-                BigDecimal laborRevenue = storedLabor.compareTo(BigDecimal.ZERO) > 0 ? storedLabor : derivedLabor;
-                BigDecimal netProfit = grossRevenue.subtract(partsCost);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    BigDecimal grossRevenue = valueOrZero(rs.getBigDecimal("gross_revenue"));
+                    BigDecimal partsCost = valueOrZero(rs.getBigDecimal("parts_cost"));
+                    BigDecimal laborRevenue = valueOrZero(rs.getBigDecimal("labor_revenue"));
+                    BigDecimal netProfit = grossRevenue.subtract(partsCost);
 
-                stats.put("grossRevenue", grossRevenue);
-                stats.put("partsCost", partsCost);
-                stats.put("laborRevenue", laborRevenue);
-                stats.put("netProfit", netProfit);
-                stats.put("profitMargin", calculateMargin(netProfit, grossRevenue));
-                stats.put("revenueDeltaPercent", calculatePercentDelta(grossRevenue, previousRevenue));
+                    stats.put("grossRevenue", grossRevenue);
+                    stats.put("partsCost", partsCost);
+                    stats.put("laborRevenue", laborRevenue);
+                    stats.put("netProfit", netProfit);
+                    stats.put("profitMargin", calculateMargin(netProfit, grossRevenue));
+                    stats.put("revenueDeltaPercent", calculatePercentDelta(grossRevenue, previousRevenue));
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -320,17 +340,33 @@ public class AdminDashboardDAO {
     }
 
     public List<Map<String, Object>> getRevenueTrendByMonth(int months) {
+        LocalDate today = LocalDate.now();
+        return getRevenueTrendByMonth(months, today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getRevenueTrendByMonth(int months, int year, int month) {
+        YearMonth endMonth = YearMonth.of(year, month);
+        LocalDate startDate = endMonth.minusMonths(Math.max(months - 1, 0)).atDay(1);
+        LocalDate endDate = endMonth.atEndOfMonth();
         String sql = "SELECT DATE_FORMAT(COALESCE(DATE(payment_date), gen_date), '%b') AS month_label, "
                 + "COALESCE(SUM(total_amount), 0) AS total_amount "
                 + "FROM payments "
                 + "WHERE payment_status = 'Paid' "
-                + "AND COALESCE(DATE(payment_date), gen_date) >= DATE_SUB(CURDATE(), INTERVAL ? MONTH) "
+                + "AND COALESCE(DATE(payment_date), gen_date) BETWEEN ? AND ? "
                 + "GROUP BY YEAR(COALESCE(DATE(payment_date), gen_date)), MONTH(COALESCE(DATE(payment_date), gen_date)), DATE_FORMAT(COALESCE(DATE(payment_date), gen_date), '%b') "
                 + "ORDER BY YEAR(COALESCE(DATE(payment_date), gen_date)) ASC, MONTH(COALESCE(DATE(payment_date), gen_date)) ASC";
-        return getTrendRows(sql, "month_label", "total_amount", months);
+        return getTrendRows(sql, "month_label", "total_amount", Date.valueOf(startDate), Date.valueOf(endDate));
     }
 
     public List<Map<String, Object>> getExpenseTrendByMonth(int months) {
+        LocalDate today = LocalDate.now();
+        return getExpenseTrendByMonth(months, today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getExpenseTrendByMonth(int months, int year, int month) {
+        YearMonth endMonth = YearMonth.of(year, month);
+        LocalDate startDate = endMonth.minusMonths(Math.max(months - 1, 0)).atDay(1);
+        LocalDate endDate = endMonth.atEndOfMonth();
         String sql = "SELECT DATE_FORMAT(COALESCE(DATE(p.payment_date), p.gen_date), '%b') AS month_label, "
                 + "COALESCE(SUM(COALESCE(parts_cost.total_parts_cost, 0)), 0) AS total_cost "
                 + "FROM payments p "
@@ -341,10 +377,10 @@ public class AdminDashboardDAO {
                 + " GROUP BY jop.job_order_id"
                 + ") parts_cost ON parts_cost.job_order_id = p.job_order_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND COALESCE(DATE(p.payment_date), p.gen_date) >= DATE_SUB(CURDATE(), INTERVAL ? MONTH) "
+                + "AND COALESCE(DATE(p.payment_date), p.gen_date) BETWEEN ? AND ? "
                 + "GROUP BY YEAR(COALESCE(DATE(p.payment_date), p.gen_date)), MONTH(COALESCE(DATE(p.payment_date), p.gen_date)), DATE_FORMAT(COALESCE(DATE(p.payment_date), p.gen_date), '%b') "
                 + "ORDER BY YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) ASC, MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) ASC";
-        return getTrendRows(sql, "month_label", "total_cost", months);
+        return getTrendRows(sql, "month_label", "total_cost", Date.valueOf(startDate), Date.valueOf(endDate));
     }
 
     public List<Map<String, Object>> getTopServices() {
@@ -357,21 +393,31 @@ public class AdminDashboardDAO {
     }
 
     public List<Map<String, Object>> getServiceRevenueBreakdown() {
+        LocalDate today = LocalDate.now();
+        return getServiceRevenueBreakdown(today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getServiceRevenueBreakdown(int year, int month) {
         String sql = "SELECT COALESCE(b.service_type, 'Unknown Service') AS label_name, "
                 + "COALESCE(SUM(p.total_amount), 0) AS total_amount "
                 + "FROM payments p "
                 + "LEFT JOIN job_orders j ON j.job_order_id = p.job_order_id "
                 + "LEFT JOIN bookings b ON b.booking_id = j.booking_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE()) "
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + "GROUP BY b.service_type "
                 + "ORDER BY total_amount DESC, label_name ASC "
                 + "LIMIT 6";
-        return getTrendRows(sql, "label_name", "total_amount");
+        return getTrendRows(sql, "label_name", "total_amount", year, month);
     }
 
     public Map<String, Object> getSalesReportSummary() {
+        LocalDate today = LocalDate.now();
+        return getSalesReportSummary(today.getYear(), today.getMonthValue());
+    }
+
+    public Map<String, Object> getSalesReportSummary(int year, int month) {
         Map<String, Object> summary = new HashMap<>();
         summary.put("totalSales", BigDecimal.ZERO);
         summary.put("paidInvoices", 0);
@@ -395,16 +441,16 @@ public class AdminDashboardDAO {
                 + " GROUP BY job_order_id"
                 + ") parts_usage ON parts_usage.job_order_id = p.job_order_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE())";
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ?";
 
         String topMechanicSql = "SELECT u.full_name AS mechanic_name, COUNT(*) AS jobs_count "
                 + "FROM payments p "
                 + "JOIN job_orders j ON j.job_order_id = p.job_order_id "
                 + "JOIN users u ON u.user_id = j.mechanic_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE()) "
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + "GROUP BY u.user_id, u.full_name "
                 + "ORDER BY jobs_count DESC, u.full_name ASC "
                 + "LIMIT 1";
@@ -415,8 +461,8 @@ public class AdminDashboardDAO {
                 + "JOIN job_orders j ON j.job_order_id = p.job_order_id "
                 + "JOIN bookings b ON b.booking_id = j.booking_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE()) "
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + "GROUP BY b.service_type "
                 + "ORDER BY service_revenue DESC, service_name ASC "
                 + "LIMIT 1";
@@ -424,31 +470,76 @@ public class AdminDashboardDAO {
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              PreparedStatement topMechanicPs = conn.prepareStatement(topMechanicSql);
-             PreparedStatement topServicePs = conn.prepareStatement(topServiceSql);
-             ResultSet rs = ps.executeQuery();
-             ResultSet topMechanicRs = topMechanicPs.executeQuery();
-             ResultSet topServiceRs = topServicePs.executeQuery()) {
+             PreparedStatement topServicePs = conn.prepareStatement(topServiceSql)) {
+            setParameters(ps, year, month);
+            setParameters(topMechanicPs, year, month);
+            setParameters(topServicePs, year, month);
 
-            if (rs.next()) {
-                BigDecimal totalSales = valueOrZero(rs.getBigDecimal("total_sales"));
-                int paidInvoices = rs.getInt("paid_invoices");
-                summary.put("totalSales", totalSales);
-                summary.put("paidInvoices", paidInvoices);
-                summary.put("averageSale", paidInvoices > 0
-                        ? totalSales.divide(BigDecimal.valueOf(paidInvoices), 2, RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO);
-                summary.put("completedJobs", rs.getInt("completed_jobs"));
-                summary.put("partsUnitsUsed", rs.getInt("parts_units_used"));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    BigDecimal totalSales = valueOrZero(rs.getBigDecimal("total_sales"));
+                    int paidInvoices = rs.getInt("paid_invoices");
+                    summary.put("totalSales", totalSales);
+                    summary.put("paidInvoices", paidInvoices);
+                    summary.put("averageSale", paidInvoices > 0
+                            ? totalSales.divide(BigDecimal.valueOf(paidInvoices), 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO);
+                    summary.put("completedJobs", rs.getInt("completed_jobs"));
+                    summary.put("partsUnitsUsed", rs.getInt("parts_units_used"));
+                }
             }
 
-            if (topMechanicRs.next()) {
-                summary.put("topMechanic", topMechanicRs.getString("mechanic_name"));
-                summary.put("topMechanicJobs", topMechanicRs.getInt("jobs_count"));
+            try (ResultSet topMechanicRs = topMechanicPs.executeQuery()) {
+                if (topMechanicRs.next()) {
+                    summary.put("topMechanic", topMechanicRs.getString("mechanic_name"));
+                    summary.put("topMechanicJobs", topMechanicRs.getInt("jobs_count"));
+                }
             }
 
-            if (topServiceRs.next()) {
-                summary.put("topService", topServiceRs.getString("service_name"));
-                summary.put("topServiceRevenue", valueOrZero(topServiceRs.getBigDecimal("service_revenue")));
+            try (ResultSet topServiceRs = topServicePs.executeQuery()) {
+                if (topServiceRs.next()) {
+                    summary.put("topService", topServiceRs.getString("service_name"));
+                    summary.put("topServiceRevenue", valueOrZero(topServiceRs.getBigDecimal("service_revenue")));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return summary;
+    }
+
+    public Map<String, Object> getPaymentReportSummary() {
+        LocalDate today = LocalDate.now();
+        return getPaymentReportSummary(today.getYear(), today.getMonthValue());
+    }
+
+    public Map<String, Object> getPaymentReportSummary(int year, int month) {
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("paidInvoices", 0);
+        summary.put("unpaidInvoices", 0);
+        summary.put("totalCollected", BigDecimal.ZERO);
+        summary.put("outstandingBalance", BigDecimal.ZERO);
+
+        String sql = "SELECT "
+                + "SUM(CASE WHEN payment_status = 'Paid' THEN 1 ELSE 0 END) AS paid_invoices, "
+                + "SUM(CASE WHEN payment_status <> 'Paid' THEN 1 ELSE 0 END) AS unpaid_invoices, "
+                + "COALESCE(SUM(CASE WHEN payment_status = 'Paid' THEN total_amount ELSE 0 END), 0) AS total_collected, "
+                + "COALESCE(SUM(CASE WHEN payment_status <> 'Paid' THEN total_amount ELSE 0 END), 0) AS outstanding_balance "
+                + "FROM payments "
+                + "WHERE YEAR(COALESCE(DATE(payment_date), gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(payment_date), gen_date)) = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            setParameters(ps, year, month);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    summary.put("paidInvoices", rs.getInt("paid_invoices"));
+                    summary.put("unpaidInvoices", rs.getInt("unpaid_invoices"));
+                    summary.put("totalCollected", valueOrZero(rs.getBigDecimal("total_collected")));
+                    summary.put("outstandingBalance", valueOrZero(rs.getBigDecimal("outstanding_balance")));
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -458,13 +549,18 @@ public class AdminDashboardDAO {
     }
 
     public List<Map<String, Object>> getMechanicProductivityReport() {
+        LocalDate today = LocalDate.now();
+        return getMechanicProductivityReport(today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getMechanicProductivityReport(int year, int month) {
         String sql = "SELECT "
                 + "u.full_name AS mechanic_name, "
                 + "COUNT(DISTINCT CASE WHEN j.status = 'Completed' THEN j.job_order_id END) AS completed_jobs, "
                 + "COUNT(DISTINCT CASE WHEN j.status IN ('Assigned', 'In Progress', 'Awaiting Parts', 'Quality Check') THEN j.job_order_id END) AS open_jobs, "
                 + "COALESCE(SUM(CASE WHEN p.payment_status = 'Paid' "
-                + " AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + " AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE()) "
+                + " AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + " AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + " THEN p.total_amount ELSE 0 END), 0) AS sales_generated, "
                 + "AVG(CASE WHEN j.completed_at IS NOT NULL AND j.start_date IS NOT NULL AND j.start_time IS NOT NULL "
                 + " THEN TIMESTAMPDIFF(MINUTE, TIMESTAMP(j.start_date, j.start_time), j.completed_at) END) AS avg_completion_minutes "
@@ -474,10 +570,15 @@ public class AdminDashboardDAO {
                 + "WHERE u.role_id = 4 AND u.deleted_at IS NULL "
                 + "GROUP BY u.user_id, u.full_name "
                 + "ORDER BY sales_generated DESC, completed_jobs DESC, u.full_name ASC";
-        return runQuery(sql);
+        return runQuery(sql, year, month);
     }
 
     public List<Map<String, Object>> getPartUsageReport() {
+        LocalDate today = LocalDate.now();
+        return getPartUsageReport(today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getPartUsageReport(int year, int month) {
         String sql = "SELECT "
                 + "p.part_name, "
                 + "COALESCE(NULLIF(p.category, ''), 'Uncategorized') AS category, "
@@ -489,15 +590,20 @@ public class AdminDashboardDAO {
                 + "JOIN job_orders j ON j.job_order_id = jop.job_order_id "
                 + "LEFT JOIN payments pay ON pay.job_order_id = j.job_order_id "
                 + "WHERE pay.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(pay.payment_date), pay.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(pay.payment_date), pay.gen_date)) = MONTH(CURDATE()) "
+                + "AND YEAR(COALESCE(DATE(pay.payment_date), pay.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(pay.payment_date), pay.gen_date)) = ? "
                 + "GROUP BY p.part_id, p.part_name, p.category "
                 + "ORDER BY total_qty_used DESC, usage_value DESC, p.part_name ASC "
                 + "LIMIT 8";
-        return runQuery(sql);
+        return runQuery(sql, year, month);
     }
 
     public List<Map<String, Object>> getSalesByServiceReport() {
+        LocalDate today = LocalDate.now();
+        return getSalesByServiceReport(today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getSalesByServiceReport(int year, int month) {
         String sql = "SELECT "
                 + "COALESCE(b.service_type, 'Unknown Service') AS service_name, "
                 + "COUNT(*) AS invoice_count, "
@@ -507,11 +613,11 @@ public class AdminDashboardDAO {
                 + "JOIN job_orders j ON j.job_order_id = p.job_order_id "
                 + "JOIN bookings b ON b.booking_id = j.booking_id "
                 + "WHERE p.payment_status = 'Paid' "
-                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = YEAR(CURDATE()) "
-                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = MONTH(CURDATE()) "
+                + "AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + "GROUP BY b.service_type "
                 + "ORDER BY total_sales DESC, service_name ASC";
-        return runQuery(sql);
+        return runQuery(sql, year, month);
     }
 
     public List<Map<String, Object>> getMechanicWorkload() {
@@ -686,6 +792,11 @@ public class AdminDashboardDAO {
     }
 
     public List<Map<String, Object>> getTransactionLog(int limit) {
+        LocalDate today = LocalDate.now();
+        return getTransactionLog(limit, today.getYear(), today.getMonthValue());
+    }
+
+    public List<Map<String, Object>> getTransactionLog(int limit, int year, int month) {
         String sql = "SELECT p.inv_id, p.job_order_id, p.total_amount, p.payment_status, p.payment_method, p.gen_date, p.payment_date, "
                 + "b.service_type, u.full_name AS customer_name "
                 + "FROM payments p "
@@ -693,9 +804,11 @@ public class AdminDashboardDAO {
                 + "LEFT JOIN bookings b ON b.booking_id = j.booking_id "
                 + "LEFT JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
                 + "LEFT JOIN users u ON u.user_id = v.user_id "
+                + "WHERE YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
+                + "AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + "ORDER BY COALESCE(p.payment_date, TIMESTAMP(p.gen_date, p.gen_time)) DESC "
                 + "LIMIT ?";
-        return runQuery(sql, limit);
+        return runQuery(sql, year, month, limit);
     }
 
     public List<Map<String, Object>> getRolesPreview() {

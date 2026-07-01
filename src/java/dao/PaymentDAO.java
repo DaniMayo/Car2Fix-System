@@ -218,6 +218,26 @@ public class PaymentDAO {
         return success;
     }
 
+    public boolean updateGatewayPaymentStatus(String invId, String status, String paymentMethod, String transactionId) {
+        String normalizedStatus = normalizeGatewayStatus(status);
+        boolean markAsPaid = "Paid".equals(normalizedStatus);
+        String query = markAsPaid
+                ? "UPDATE payments SET payment_status = ?, payment_method = ?, transaction_id = ?, payment_date = NOW() WHERE inv_id = ?"
+                : "UPDATE payments SET payment_status = ?, payment_method = ?, transaction_id = ? WHERE inv_id = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, normalizedStatus);
+            pstmt.setString(2, paymentMethod);
+            pstmt.setString(3, transactionId);
+            pstmt.setString(4, invId);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
     // Get invoice by ID
     public Payment getInvoiceById(String invId, int userId) {
         Payment payment = null;
@@ -279,5 +299,20 @@ public class PaymentDAO {
         payment.setVehicleInfo(rs.getString("brand_model") + " (" + rs.getString("license_plate") + ")");
         payment.setCustomerName(rs.getString("customer_name"));
         return payment;
+    }
+
+    private String normalizeGatewayStatus(String status) {
+        if (status == null) {
+            return "Pending";
+        }
+
+        String trimmed = status.trim();
+        if ("Paid".equalsIgnoreCase(trimmed) || "1".equals(trimmed)) {
+            return "Paid";
+        }
+        if ("Pending".equalsIgnoreCase(trimmed) || "2".equals(trimmed)) {
+            return "Pending";
+        }
+        return "Pending";
     }
 }

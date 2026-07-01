@@ -3,6 +3,8 @@ package model;
 import java.sql.Date;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Booking {
 
@@ -24,6 +26,8 @@ public class Booking {
     private Integer estimatedDuration;
     private String notes;
     private String staffNotes;
+    private List<Integer> serviceTypeIds = new ArrayList<>();
+    private List<String> serviceTypeNames = new ArrayList<>();
 
     // Getters and Setters
     public String getBookingId() {
@@ -168,6 +172,22 @@ public class Booking {
 
     public void setStaffNotes(String staffNotes) {
         this.staffNotes = staffNotes;
+    }
+
+    public List<Integer> getServiceTypeIds() {
+        return serviceTypeIds;
+    }
+
+    public void setServiceTypeIds(List<Integer> serviceTypeIds) {
+        this.serviceTypeIds = serviceTypeIds;
+    }
+
+    public List<String> getServiceTypeNames() {
+        return serviceTypeNames;
+    }
+
+    public void setServiceTypeNames(List<String> serviceTypeNames) {
+        this.serviceTypeNames = serviceTypeNames;
     }
 
     // Helper methods

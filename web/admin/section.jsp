@@ -3,6 +3,8 @@
 <%@page import="java.util.Map"%>
 <%@page import="java.math.BigDecimal"%>
 <%@page import="java.math.RoundingMode"%>
+<%@page import="java.time.Month"%>
+<%@page import="java.time.LocalDate"%>
 <%@page import="model.User"%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%!
@@ -91,6 +93,11 @@
     String pageDescription = text(request.getAttribute("pageDescription"), "");
     String searchQuery = text(request.getAttribute("searchQuery"), "");
     String selectedFilter = text(request.getAttribute("selectedFilter"), "all");
+    int selectedMonth = intValue(request.getAttribute("selectedMonth"));
+    int selectedYear = intValue(request.getAttribute("selectedYear"));
+    LocalDate today = LocalDate.now();
+    if (selectedMonth <= 0) selectedMonth = today.getMonthValue();
+    if (selectedYear <= 0) selectedYear = today.getYear();
 
     Map<String, Object> overview = (Map<String, Object>) request.getAttribute("overview");
     Map<String, Object> staffOverview = (Map<String, Object>) request.getAttribute("staffOverview");
@@ -503,8 +510,45 @@
                 <% } %>
 
                 <% if (isCurrent(currentPath, "/admin/reports")) { %>
-                <section class="panel">
-                    <div class="summary-grid">
+                <section class="panel sales-report-hero">
+                    <div class="sales-report-hero-copy">
+                        <div class="eyebrow"><i class="fas fa-chart-column"></i> Monthly Sales Report</div>
+                        <h3>Sales Performance Snapshot</h3>
+                        <p>A cleaner owner-ready summary of paid revenue, margins, service mix, mechanic output, and transaction flow for the selected reporting month.</p>
+                    </div>
+                    <div class="sales-report-hero-actions">
+                        <form method="get" action="<%= request.getContextPath() %>/admin/reports" class="toolbar-form report-filter-form">
+                            <div class="select-shell">
+                                <i class="fas fa-calendar"></i>
+                                <select name="month">
+                                    <% for (int month = 1; month <= 12; month++) { %>
+                                    <option value="<%= month %>" <%= month == selectedMonth ? "selected" : "" %>><%= Month.of(month).name().substring(0, 1) + Month.of(month).name().substring(1).toLowerCase() %></option>
+                                    <% } %>
+                                </select>
+                            </div>
+                            <div class="select-shell">
+                                <i class="fas fa-clock"></i>
+                                <select name="year">
+                                    <% for (int year = today.getYear() + 1; year >= today.getYear() - 3; year--) { %>
+                                    <option value="<%= year %>" <%= year == selectedYear ? "selected" : "" %>><%= year %></option>
+                                    <% } %>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn-secondary"><i class="fas fa-filter"></i> Apply</button>
+                        </form>
+                        <span class="meta-pill"><i class="fas fa-calendar"></i> <%= Month.of(selectedMonth).name().substring(0, 1) + Month.of(selectedMonth).name().substring(1).toLowerCase() %> <%= selectedYear %></span>
+                        <span class="meta-pill"><i class="fas fa-clock"></i> Generated on <%= java.time.LocalDate.now() %></span>
+                        <a class="btn-primary" href="<%= request.getContextPath() %>/admin/reports/print?month=<%= selectedMonth %>&year=<%= selectedYear %>" target="_blank" rel="noopener"><i class="fas fa-file-lines"></i> Print Report</a>
+                    </div>
+                </section>
+                <section class="panel sales-metrics-panel">
+                    <div class="panel-head">
+                        <div>
+                            <h3>Executive Summary</h3>
+                            <p>Top-line financial performance from paid invoices and recorded parts usage.</p>
+                        </div>
+                    </div>
+                    <div class="summary-grid sales-summary-grid">
                         <article class="stat-card">
                             <div class="stat-icon"><i class="fas fa-wallet"></i></div>
                             <span class="stat-label">Gross Revenue</span>
@@ -527,61 +571,48 @@
                             <div class="stat-note">Margin <%= money(financialSummary.get("profitMargin")) %>%</div>
                         </article>
                     </div>
-                </section>
-                <section class="panel sales-report-shell" id="sales-report">
-                    <div class="panel-head">
-                        <div>
-                            <h3>Generated Sales Report</h3>
-                            <p>Owner-ready monthly report focused on business performance, sales conversion, mechanic productivity, and part usage.</p>
-                        </div>
-                        <button type="button" class="btn-primary" onclick="window.print()"><i class="fas fa-file-lines"></i> Generate Sales Report</button>
-                    </div>
-                    <div class="report-meta-row">
-                        <span class="meta-pill"><i class="fas fa-calendar"></i> Current month report</span>
-                        <span class="meta-pill"><i class="fas fa-clock"></i> Generated on <%= java.time.LocalDate.now() %></span>
-                    </div>
-                    <div class="summary-grid" style="margin-top:18px;">
-                        <article class="stat-card">
-                            <div class="stat-icon"><i class="fas fa-cash-register"></i></div>
-                            <span class="stat-label">Total Sales</span>
-                            <strong class="stat-value">RM <%= money(salesReportSummary.get("totalSales")) %></strong>
+                    <div class="report-kpi-grid">
+                        <article class="report-kpi-card">
+                            <div class="report-kpi-label">Total Sales</div>
+                            <div class="report-kpi-value">RM <%= money(salesReportSummary.get("totalSales")) %></div>
+                            <div class="report-kpi-note">Collected from paid invoices this month</div>
                         </article>
-                        <article class="stat-card">
-                            <div class="stat-icon"><i class="fas fa-receipt"></i></div>
-                            <span class="stat-label">Paid Invoices</span>
-                            <strong class="stat-value"><%= intValue(salesReportSummary.get("paidInvoices")) %></strong>
+                        <article class="report-kpi-card">
+                            <div class="report-kpi-label">Paid Invoices</div>
+                            <div class="report-kpi-value"><%= intValue(salesReportSummary.get("paidInvoices")) %></div>
+                            <div class="report-kpi-note">Closed transactions recorded as paid</div>
                         </article>
-                        <article class="stat-card amber">
-                            <div class="stat-icon"><i class="fas fa-basket-shopping"></i></div>
-                            <span class="stat-label">Average Sale</span>
-                            <strong class="stat-value">RM <%= money(salesReportSummary.get("averageSale")) %></strong>
+                        <article class="report-kpi-card">
+                            <div class="report-kpi-label">Average Sale</div>
+                            <div class="report-kpi-value">RM <%= money(salesReportSummary.get("averageSale")) %></div>
+                            <div class="report-kpi-note">Mean revenue per paid invoice</div>
                         </article>
-                        <article class="stat-card success">
-                            <div class="stat-icon"><i class="fas fa-boxes-stacked"></i></div>
-                            <span class="stat-label">Parts Units Used</span>
-                            <strong class="stat-value"><%= intValue(salesReportSummary.get("partsUnitsUsed")) %></strong>
+                        <article class="report-kpi-card">
+                            <div class="report-kpi-label">Parts Units Used</div>
+                            <div class="report-kpi-value"><%= intValue(salesReportSummary.get("partsUnitsUsed")) %></div>
+                            <div class="report-kpi-note">Consumed across paid jobs this month</div>
                         </article>
                     </div>
-                    <div class="report-highlight-grid">
-                        <article class="insight-card">
-                            <strong>Top Mechanic</strong>
-                            <div class="muted"><%= esc(text(salesReportSummary.get("topMechanic"), "No data")) %></div>
+                    <div class="report-highlight-grid sales-highlight-grid">
+                        <article class="insight-card report-insight-card">
+                            <span class="mini-pill">Top Mechanic</span>
+                            <strong><%= esc(text(salesReportSummary.get("topMechanic"), "No data")) %></strong>
                             <div class="trend-note positive"><%= intValue(salesReportSummary.get("topMechanicJobs")) %> paid jobs completed this month</div>
                         </article>
-                        <article class="insight-card">
-                            <strong>Best-Selling Service</strong>
-                            <div class="muted"><%= esc(text(salesReportSummary.get("topService"), "No data")) %></div>
+                        <article class="insight-card report-insight-card">
+                            <span class="mini-pill">Best-Selling Service</span>
+                            <strong><%= esc(text(salesReportSummary.get("topService"), "No data")) %></strong>
                             <div class="trend-note positive">RM <%= money(salesReportSummary.get("topServiceRevenue")) %> in paid sales</div>
                         </article>
-                        <article class="insight-card">
-                            <strong>Completed Jobs</strong>
-                            <div class="muted">Paid and closed work orders</div>
-                            <div class="trend-note positive"><%= intValue(salesReportSummary.get("completedJobs")) %> jobs this month</div>
+                        <article class="insight-card report-insight-card">
+                            <span class="mini-pill">Completed Jobs</span>
+                            <strong><%= intValue(salesReportSummary.get("completedJobs")) %> jobs</strong>
+                            <div class="muted">Paid and closed work orders in the current month.</div>
                         </article>
                     </div>
                 </section>
-                <div class="analytics-grid">
-                    <section class="panel">
+                <div class="sales-report-grid">
+                    <section class="panel sales-chart-panel">
                         <div class="panel-head">
                             <div>
                                 <h3>Revenue vs Parts Cost</h3>
@@ -610,7 +641,7 @@
                                } %>
                         </div>
                     </section>
-                    <section class="panel">
+                    <section class="panel sales-chart-panel">
                         <div class="panel-head">
                             <div>
                                 <h3>Revenue Breakdown</h3>
@@ -634,7 +665,7 @@
                         </div>
                     </section>
                 </div>
-                <div class="analytics-grid">
+                <div class="sales-report-grid">
                     <section class="panel">
                         <div class="panel-head">
                             <div>
@@ -706,6 +737,7 @@
                         </div>
                     </section>
                 </div>
+                <div class="sales-report-grid sales-report-grid-wide">
                 <section class="panel">
                     <div class="panel-head">
                         <div>
@@ -713,7 +745,7 @@
                             <p>Compare workshop output by mechanic using completed jobs, open load, paid sales handled, and average completion time.</p>
                         </div>
                     </div>
-                    <div class="table-wrap">
+                    <div class="table-wrap compact-table">
                         <table>
                             <thead>
                                 <tr>
@@ -752,7 +784,7 @@
                             <p>Live payment records joined with service and customer information.</p>
                         </div>
                     </div>
-                    <div class="table-wrap">
+                    <div class="table-wrap compact-table">
                         <table>
                             <thead>
                                 <tr>
@@ -783,6 +815,7 @@
                         </table>
                     </div>
                 </section>
+                </div>
                 <% } %>
 
                 <% if (isCurrent(currentPath, "/admin/bookings")) { %>
@@ -965,54 +998,123 @@
                 <% } %>
 
                 <% if (isCurrent(currentPath, "/admin/settings")) { %>
-                <section class="panel">
-                    <div class="two-column-grid">
-                        <article class="panel" style="margin:0;">
-                            <div class="panel-head">
-                                <div>
-                                    <h4>Roles</h4>
-                                    <p>Current role counts in the system.</p>
-                                </div>
-                            </div>
-                            <div class="table-wrap compact-table">
-                                <table>
-                                    <thead><tr><th>Role</th><th>Users</th></tr></thead>
-                                    <tbody>
-                                        <% for (Map<String, Object> row : rolesPreview) { %>
-                                        <tr>
-                                            <td><%= esc(row.get("role_name")) %></td>
-                                            <td><%= esc(row.get("user_count")) %></td>
-                                        </tr>
-                                        <% } %>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </article>
-                        <article class="panel" style="margin:0;">
-                            <div class="panel-head">
-                                <div>
-                                    <h4>Deletion Reasons</h4>
-                                    <p>Available reason codes used by vehicle soft-delete flows.</p>
-                                </div>
-                            </div>
-                            <div class="table-wrap compact-table">
-                                <table>
-                                    <thead><tr><th>Code</th><th>Category</th><th>Description</th></tr></thead>
-                                    <tbody>
-                                        <% for (Map<String, Object> row : deletionReasonsPreview) { %>
-                                        <tr>
-                                            <td><%= esc(row.get("reason_code")) %></td>
-                                            <td><%= esc(text(row.get("category"), "-")) %></td>
-                                            <td><%= esc(row.get("reason_description")) %></td>
-                                        </tr>
-                                        <% } %>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </article>
+                <section class="panel settings-hero">
+                    <div class="settings-hero-copy">
+                        <div class="eyebrow"><i class="fas fa-gear"></i> Owner Settings</div>
+                        <h3>System configuration overview</h3>
                     </div>
-                    <div class="settings-note" style="margin-top:18px;">
-                        Workshop info, notifications, backups, and audit trails still need dedicated tables and save flows before they can be shown as live owner settings.
+                    <div class="settings-hero-meta">
+                        <div class="settings-hero-stat">
+                            <span>Active Roles</span>
+                            <strong><%= rolesPreview.size() %></strong>
+                        </div>
+                        <div class="settings-hero-stat">
+                            <span>Reason Codes</span>
+                            <strong><%= deletionReasonsPreview.size() %></strong>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel settings-actions-panel">
+                    <div class="panel-head">
+                        <div><h3>Administrative Controls</h3></div>
+                    </div>
+                    <div class="settings-action-grid">
+                        <a href="${pageContext.request.contextPath}/admin/staff" class="settings-action-card">
+                            <div class="settings-action-icon"><i class="fas fa-user-shield"></i></div>
+                            <strong>Manage Staff Access</strong>
+                        </a>
+                        <a href="${pageContext.request.contextPath}/admin/services" class="settings-action-card">
+                            <div class="settings-action-icon"><i class="fas fa-screwdriver-wrench"></i></div>
+                            <strong>Manage Service Catalog</strong>
+                        </a>
+                        <a href="${pageContext.request.contextPath}/admin/inventory" class="settings-action-card">
+                            <div class="settings-action-icon"><i class="fas fa-boxes-stacked"></i></div>
+                            <strong>Manage Inventory Rules</strong>
+                        </a>
+                    </div>
+                </section>
+
+                <div class="settings-layout">
+                    <section class="panel settings-panel">
+                        <div class="panel-head">
+                            <div>
+                                <h3>Role Configuration</h3>
+                            </div>
+                            <a href="${pageContext.request.contextPath}/admin/staff" class="btn-secondary"><i class="fas fa-pen"></i> Edit Access</a>
+                        </div>
+                        <div class="settings-role-grid">
+                            <% if (rolesPreview.isEmpty()) { %>
+                            <div class="empty-state">No role configuration records are available.</div>
+                            <% } else {
+                                   for (Map<String, Object> row : rolesPreview) {
+                                       String roleName = text(row.get("role_name"), "Role");
+                                       String roleTone = "ok";
+                                       String roleIcon = "fa-user";
+                                       if ("Admin".equalsIgnoreCase(roleName) || "Owner".equalsIgnoreCase(roleName)) {
+                                           roleTone = "danger";
+                                           roleIcon = "fa-crown";
+                                       } else if ("Front Desk".equalsIgnoreCase(roleName) || "Staff".equalsIgnoreCase(roleName)) {
+                                           roleTone = "ok";
+                                           roleIcon = "fa-desktop";
+                                       } else if ("Mechanic".equalsIgnoreCase(roleName)) {
+                                           roleTone = "warn";
+                                           roleIcon = "fa-wrench";
+                                       }
+                            %>
+                            <article class="settings-role-card">
+                                <div class="settings-role-top">
+                                    <div class="settings-role-icon"><i class="fas <%= roleIcon %>"></i></div>
+                                    <span class="status-pill <%= roleTone %>"><%= esc(row.get("user_count")) %></span>
+                                </div>
+                                <strong><%= esc(roleName) %></strong>
+                                <span class="settings-role-meta">Access role</span>
+                            </article>
+                            <%     }
+                               } %>
+                        </div>
+                    </section>
+
+                    <section class="panel settings-panel">
+                        <div class="panel-head">
+                            <div>
+                                <h3>Deletion Reason Library</h3>
+                            </div>
+                        </div>
+                        <div class="table-wrap compact-table">
+                            <table>
+                                <thead><tr><th>Code</th><th>Category</th><th>Description</th></tr></thead>
+                                <tbody>
+                                    <% if (deletionReasonsPreview.isEmpty()) { %>
+                                    <tr><td colspan="3" class="muted">No deletion reason codes are available.</td></tr>
+                                    <% } else {
+                                           for (Map<String, Object> row : deletionReasonsPreview) { %>
+                                    <tr>
+                                        <td><strong><%= esc(row.get("reason_code")) %></strong></td>
+                                        <td><span class="tag"><%= esc(text(row.get("category"), "-")) %></span></td>
+                                        <td><%= esc(row.get("reason_description")) %></td>
+                                    </tr>
+                                    <%     }
+                                       } %>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="panel settings-panel">
+                    <div class="panel-head">
+                        <div><h3>Settings Scope</h3></div>
+                    </div>
+                    <div class="settings-scope-grid">
+                        <article class="settings-scope-card live">
+                            <span class="mini-pill">Editable Now</span>
+                            <strong>Staff access, services, inventory, and suppliers</strong>
+                        </article>
+                        <article class="settings-scope-card pending">
+                            <span class="mini-pill">Future Setup</span>
+                            <strong>Workshop profile, notifications, backups, and audit rules</strong>
+                        </article>
                     </div>
                 </section>
                 <% } %>

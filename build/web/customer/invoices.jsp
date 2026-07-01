@@ -13,6 +13,10 @@
     List<Payment> invoices = (List<Payment>) request.getAttribute("invoices");
     String currentFilter = (String) request.getAttribute("currentFilter");
     String currentSearch = (String) request.getAttribute("currentSearch");
+    String paymentSuccessMessage = (String) session.getAttribute("paymentSuccessMessage");
+    String paymentErrorMessage = (String) session.getAttribute("paymentErrorMessage");
+    session.removeAttribute("paymentSuccessMessage");
+    session.removeAttribute("paymentErrorMessage");
 
     if (summary == null || invoices == null) {
         response.sendRedirect(request.getContextPath() + "/customer/invoices");
@@ -285,6 +289,26 @@
         .btn-download { background: #4e54c8; }
         .btn-view { background: #6c757d; }
 
+        .alert-banner {
+            margin-bottom: 20px;
+            padding: 14px 16px;
+            border-radius: 10px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .alert-success {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+        }
+
+        .alert-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+        }
+
         @media (max-width: 1024px) {
             .summary-card.last-invoice { grid-column: span 1; }
             .controls-header { flex-direction: column; align-items: flex-start; gap: 15px; }
@@ -351,6 +375,13 @@
         <div class="header">
             <h2>Invoices</h2>
         </div>
+
+        <% if (paymentSuccessMessage != null) { %>
+            <div class="alert-banner alert-success"><%= paymentSuccessMessage %></div>
+        <% } %>
+        <% if (paymentErrorMessage != null) { %>
+            <div class="alert-banner alert-error"><%= paymentErrorMessage %></div>
+        <% } %>
         
         <div class="summary-cards">
             <div class="summary-card total-spent">

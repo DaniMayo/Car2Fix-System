@@ -250,8 +250,9 @@
             <li><a href="${pageContext.request.contextPath}/staff/bookings.jsp"><i class="fas fa-calendar-check"></i><span>Bookings</span></a></li>
             <li><a href="${pageContext.request.contextPath}/staff/joborders.jsp"><i class="fas fa-tools"></i><span>Job Orders</span></a></li>
             <li><a href="${pageContext.request.contextPath}/staff/customers.jsp"><i class="fas fa-users"></i><span>Customers</span></a></li>
-            <li><a href="${pageContext.request.contextPath}/staff/payments.jsp" class="active"><i class="fas fa-credit-card"></i><span>Payments</span></a></li>
-        </ul>
+                <li><a href="${pageContext.request.contextPath}/staff/payments.jsp" class="active"><i class="fas fa-credit-card"></i><span>Payments</span></a></li>
+                <li><a href="${pageContext.request.contextPath}/staff/profile"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
+            </ul>
         <%@ include file="includes/sidebar-footer.jspf" %>
     </div>
     

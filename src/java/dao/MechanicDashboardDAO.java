@@ -169,10 +169,11 @@ public class MechanicDashboardDAO {
         String sql = "SELECT j.job_order_id, j.booking_id, j.mechanic_id, j.status, j.start_date, j.start_time, j.completed_at, j.labor_cost, j.service_notes, "
                 + "u.full_name AS customer_name, u.phone_number, "
                 + "v.vehicle_id, v.license_plate, v.brand_model, v.year_manufactured, v.color, "
-                + "b.service_type, b.requested_date, b.requested_time, b.booked_at, "
+                + "b.service_type, b.requested_date, b.requested_time, b.booked_at, st.base_price AS estimated_labor_cost, "
                 + "b.notes AS customer_notes, b.staff_notes "
                 + "FROM job_orders j "
                 + "JOIN bookings b ON b.booking_id = j.booking_id "
+                + "LEFT JOIN service_types st ON st.service_id = b.service_type_id "
                 + "JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
                 + "JOIN users u ON u.user_id = v.user_id "
                 + "WHERE j.job_order_id = ? AND j.mechanic_id = ?";
@@ -189,6 +190,7 @@ public class MechanicDashboardDAO {
                     job.put("staff_notes", rs.getString("staff_notes"));
                     job.put("service_notes", rs.getString("service_notes"));
                     job.put("phone_number", rs.getString("phone_number"));
+                    job.put("estimated_labor_cost", rs.getBigDecimal("estimated_labor_cost"));
                     job.put("requested_time", formatTime(requestedTime));
                     job.put("estimated_duration", "Not available");
                     job.put("actual_duration", buildActualDuration(rs.getDate("start_date"), rs.getTime("start_time"), rs.getTimestamp("completed_at")));
@@ -296,6 +298,32 @@ public class MechanicDashboardDAO {
             e.printStackTrace();
         }
         return parts;
+    }
+
+    public Map<String, Object> getLowInventoryPartById(String partId) {
+        String sql = "SELECT part_id, part_name, category, unit_price, quantity_on_hand, min_threshold "
+                + "FROM parts WHERE part_id = ? AND quantity_on_hand <= min_threshold";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, partId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("part_id", rs.getString("part_id"));
+                    row.put("part_name", rs.getString("part_name"));
+                    row.put("category", rs.getString("category"));
+                    row.put("unit_price", rs.getBigDecimal("unit_price"));
+                    row.put("quantity_on_hand", rs.getInt("quantity_on_hand"));
+                    row.put("min_threshold", rs.getInt("min_threshold"));
+                    return row;
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return null;
     }
 
     public List<Map<String, Object>> getVehicleHistory(String vehicleId) {

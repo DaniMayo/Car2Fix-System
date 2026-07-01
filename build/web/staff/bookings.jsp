@@ -20,10 +20,10 @@
 %>
 <%
     String statusFilter = request.getParameter("status");
+    String appointmentDate = request.getParameter("appointmentDate");
+    String serviceTypeFilter = request.getParameter("serviceType");
     String customerSearch = request.getParameter("customerSearch");
-    String bookingIdSearch = request.getParameter("bookingIdSearch");
-    String startDate = request.getParameter("startDate");
-    String endDate = request.getParameter("endDate");
+    String vehiclePlateSearch = request.getParameter("vehiclePlateSearch");
 
     if (statusFilter == null || statusFilter.trim().isEmpty()) {
         statusFilter = "all";
@@ -83,6 +83,7 @@
         }
         rs.close();
         ps.close();
+
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -106,6 +107,7 @@
                 <li><a href="${pageContext.request.contextPath}/staff/joborders.jsp"><i class="fas fa-tools"></i><span>Job Orders</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/customers.jsp"><i class="fas fa-users"></i><span>Customers</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/payments.jsp"><i class="fas fa-credit-card"></i><span>Payments</span></a></li>
+                <li><a href="${pageContext.request.contextPath}/staff/profile"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
             </ul>
             <%@ include file="includes/sidebar-footer.jspf" %>
         </div>
@@ -150,10 +152,17 @@
                         <option value="Cancelled" <%= "Cancelled".equals(statusFilter) ? "selected" : "" %>>Cancelled</option>
                         <option value="Rejected" <%= "Rejected".equals(statusFilter) ? "selected" : "" %>>Rejected</option>
                     </select>
-                    <input type="date" name="startDate" class="form-control" style="max-width: 180px;" value="<%= startDate != null ? startDate : "" %>">
-                    <input type="date" name="endDate" class="form-control" style="max-width: 180px;" value="<%= endDate != null ? endDate : "" %>">
+                    <input type="date" name="appointmentDate" class="form-control" style="max-width: 180px;" value="<%= appointmentDate != null ? appointmentDate : "" %>">
+                    <select name="serviceType" class="form-control" style="min-width: 220px;">
+                        <option value="">All Service Types</option>
+                        <% for (Map<String, String> serviceType : serviceTypes) { %>
+                            <option value="<%= esc(serviceType.get("id")) %>" <%= serviceType.get("id").equals(serviceTypeFilter) ? "selected" : "" %>>
+                                <%= esc(serviceType.get("name")) %>
+                            </option>
+                        <% } %>
+                    </select>
                     <input type="text" name="customerSearch" class="form-control" style="min-width: 220px;" placeholder="Customer name / phone" value="<%= customerSearch != null ? customerSearch : "" %>">
-                    <input type="text" name="bookingIdSearch" class="form-control" style="min-width: 180px;" placeholder="Booking ID" value="<%= bookingIdSearch != null ? bookingIdSearch : "" %>">
+                    <input type="text" name="vehiclePlateSearch" class="form-control" style="min-width: 200px;" placeholder="Vehicle plate number" value="<%= vehiclePlateSearch != null ? vehiclePlateSearch : "" %>">
                     <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Apply</button>
                     <a href="${pageContext.request.contextPath}/staff/bookings.jsp" class="btn btn-secondary"><i class="fas fa-times"></i> Clear</a>
                 </form>
@@ -185,12 +194,18 @@
                                 sql.append("b.status, b.notes, b.staff_notes, b.booked_at, b.confirmed_at, b.completed_at, ");
                                 sql.append("u.user_id, u.full_name, u.phone_number, u.address, ");
                                 sql.append("v.license_plate, v.brand_model, v.year_manufactured, v.color, ");
-                                sql.append("COALESCE(st.service_name, b.service_type) as service_name, ");
+                                sql.append("COALESCE(bs.service_names, st.service_name, b.service_type) as service_name, ");
                                 sql.append("j.job_order_id, j.status as job_order_status, p.inv_id ");
                                 sql.append("FROM bookings b ");
                                 sql.append("LEFT JOIN vehicles v ON b.vehicle_id = v.vehicle_id ");
                                 sql.append("LEFT JOIN users u ON v.user_id = u.user_id ");
                                 sql.append("LEFT JOIN service_types st ON b.service_type_id = st.service_id ");
+                                sql.append("LEFT JOIN (");
+                                sql.append("    SELECT bs.booking_id, GROUP_CONCAT(st2.service_name ORDER BY st2.service_name SEPARATOR ', ') as service_names ");
+                                sql.append("    FROM booking_services bs ");
+                                sql.append("    LEFT JOIN service_types st2 ON bs.service_type_id = st2.service_id ");
+                                sql.append("    GROUP BY bs.booking_id");
+                                sql.append(") bs ON b.booking_id = bs.booking_id ");
                                 sql.append("LEFT JOIN job_orders j ON b.booking_id = j.booking_id ");
                                 sql.append("LEFT JOIN payments p ON j.job_order_id = p.job_order_id ");
                                 sql.append("WHERE b.is_active = 1 ");
@@ -198,17 +213,20 @@
                                 if (!"all".equals(statusFilter)) {
                                     sql.append("AND (CASE WHEN j.status = 'In Progress' THEN 'In Progress' ELSE b.status END) = ? ");
                                 }
-                                if (startDate != null && !startDate.trim().isEmpty()) {
-                                    sql.append("AND b.requested_date >= ? ");
+                                if (appointmentDate != null && !appointmentDate.trim().isEmpty()) {
+                                    sql.append("AND b.requested_date = ? ");
                                 }
-                                if (endDate != null && !endDate.trim().isEmpty()) {
-                                    sql.append("AND b.requested_date <= ? ");
+                                if (serviceTypeFilter != null && !serviceTypeFilter.trim().isEmpty()) {
+                                    sql.append("AND (b.service_type_id = ? OR EXISTS (");
+                                    sql.append("    SELECT 1 FROM booking_services bs_filter ");
+                                    sql.append("    WHERE bs_filter.booking_id = b.booking_id AND bs_filter.service_type_id = ? ");
+                                    sql.append(")) ");
                                 }
                                 if (customerSearch != null && !customerSearch.trim().isEmpty()) {
                                     sql.append("AND (u.full_name LIKE ? OR u.phone_number LIKE ?) ");
                                 }
-                                if (bookingIdSearch != null && !bookingIdSearch.trim().isEmpty()) {
-                                    sql.append("AND b.booking_id LIKE ? ");
+                                if (vehiclePlateSearch != null && !vehiclePlateSearch.trim().isEmpty()) {
+                                    sql.append("AND v.license_plate LIKE ? ");
                                 }
 
                                 sql.append("ORDER BY b.requested_date DESC, b.requested_time DESC, b.booked_at DESC");
@@ -218,19 +236,21 @@
                                 if (!"all".equals(statusFilter)) {
                                     ps.setString(idx++, statusFilter);
                                 }
-                                if (startDate != null && !startDate.trim().isEmpty()) {
-                                    ps.setDate(idx++, java.sql.Date.valueOf(startDate));
+                                if (appointmentDate != null && !appointmentDate.trim().isEmpty()) {
+                                    ps.setDate(idx++, java.sql.Date.valueOf(appointmentDate));
                                 }
-                                if (endDate != null && !endDate.trim().isEmpty()) {
-                                    ps.setDate(idx++, java.sql.Date.valueOf(endDate));
+                                if (serviceTypeFilter != null && !serviceTypeFilter.trim().isEmpty()) {
+                                    int serviceTypeId = Integer.parseInt(serviceTypeFilter.trim());
+                                    ps.setInt(idx++, serviceTypeId);
+                                    ps.setInt(idx++, serviceTypeId);
                                 }
                                 if (customerSearch != null && !customerSearch.trim().isEmpty()) {
                                     String searchPattern = "%" + customerSearch.trim() + "%";
                                     ps.setString(idx++, searchPattern);
                                     ps.setString(idx++, searchPattern);
                                 }
-                                if (bookingIdSearch != null && !bookingIdSearch.trim().isEmpty()) {
-                                    ps.setString(idx++, "%" + bookingIdSearch.trim() + "%");
+                                if (vehiclePlateSearch != null && !vehiclePlateSearch.trim().isEmpty()) {
+                                    ps.setString(idx++, "%" + vehiclePlateSearch.trim() + "%");
                                 }
 
                                 rs = ps.executeQuery();
@@ -370,9 +390,10 @@
                         <input type="hidden" name="action" id="formAction">
 
                         <div class="form-group">
-                            <label for="formServiceType">Service requested</label>
-                            <select id="formServiceType" name="serviceTypeId" class="form-control"></select>
-                            <input type="hidden" id="formServiceTypeName" name="serviceType">
+                            <label>Service requested</label>
+                            <div id="detailRequestedService" class="form-control" style="min-height: 46px; background: #f8fafc; display: flex; align-items: center;">
+                                -
+                            </div>
                         </div>
                         <div class="form-group">
                             <label for="formRequestedDate">Requested schedule</label>
@@ -413,12 +434,6 @@
         </div>
 
         <script>
-            const serviceOptions = [
-            <% for (int i = 0; i < serviceTypes.size(); i++) { %>
-                { id: '<%= esc(serviceTypes.get(i).get("id")) %>', name: '<%= esc(serviceTypes.get(i).get("name")) %>' }<%= i < serviceTypes.size() - 1 ? "," : "" %>
-            <% } %>
-            ];
-
             function openBookingPanel(button) {
                 const data = button.dataset;
                 document.getElementById('panelTitle').textContent = 'Booking ' + data.bookingId;
@@ -431,6 +446,7 @@
                 document.getElementById('detailLicensePlate').textContent = data.licensePlate || '-';
                 document.getElementById('detailBrandModel').textContent = (data.brandModel || '-') + (data.yearManufactured ? ' (' + data.yearManufactured + ')' : '');
                 document.getElementById('detailColor').textContent = data.color || '-';
+                document.getElementById('detailRequestedService').textContent = data.serviceType || '-';
                 document.getElementById('detailJobOrder').textContent = data.jobOrderId ? data.jobOrderId + (data.jobOrderStatus ? ' (' + data.jobOrderStatus + ')' : '') : 'Not created';
                 document.getElementById('detailPayment').innerHTML = data.paymentId
                         ? '<a href="${pageContext.request.contextPath}/staff/payments.jsp?booking=' + encodeURIComponent(data.bookingId) + '">View Payment</a>'
@@ -441,43 +457,9 @@
                 document.getElementById('formCustomerNotes').value = data.customerNotes || '';
                 document.getElementById('formStaffNotes').value = data.staffNotes || '';
                 document.getElementById('formStatus').value = data.status || 'Pending';
-                buildServiceOptions(data.serviceTypeId, data.serviceType);
 
                 document.getElementById('bookingPanel').style.display = 'flex';
             }
-
-            function buildServiceOptions(selectedId, selectedName) {
-                const select = document.getElementById('formServiceType');
-                select.innerHTML = '';
-                const placeholder = document.createElement('option');
-                placeholder.value = '';
-                placeholder.textContent = 'Select service type';
-                select.appendChild(placeholder);
-
-                serviceOptions.forEach(item => {
-                    const option = document.createElement('option');
-                    option.value = item.id;
-                    option.textContent = item.name;
-                    if (selectedId && selectedId === item.id) {
-                        option.selected = true;
-                    } else if (!selectedId && selectedName && selectedName === item.name) {
-                        option.selected = true;
-                    }
-                    select.appendChild(option);
-                });
-
-                syncServiceTypeName();
-            }
-
-            function syncServiceTypeName() {
-                const select = document.getElementById('formServiceType');
-                const selectedOption = select.options[select.selectedIndex];
-                document.getElementById('formServiceTypeName').value = selectedOption ? selectedOption.text : '';
-            }
-
-            document.addEventListener('DOMContentLoaded', () => {
-                document.getElementById('formServiceType').addEventListener('change', syncServiceTypeName);
-            });
 
             function submitBookingAction(action) {
                 document.getElementById('formAction').value = action;

@@ -60,11 +60,16 @@
 
     Map<String, Object> selectedJob = (Map<String, Object>) request.getAttribute("selectedJob");
     List<Map<String, Object>> jobMessages = (List<Map<String, Object>>) request.getAttribute("jobMessages");
+    List<Map<String, Object>> selectedJobParts = (List<Map<String, Object>>) request.getAttribute("selectedJobParts");
+    List<Map<String, Object>> vehicleHistory = (List<Map<String, Object>>) request.getAttribute("vehicleHistory");
     String selectedJobId = (String) request.getAttribute("selectedJobId");
     String successMessage = (String) request.getAttribute("successMessage");
     String errorMessage = (String) request.getAttribute("errorMessage");
+    boolean jobLocked = selectedJob != null && "Completed".equals(String.valueOf(selectedJob.get("status")).trim());
 
     if (jobMessages == null) jobMessages = Collections.emptyList();
+    if (selectedJobParts == null) selectedJobParts = Collections.emptyList();
+    if (vehicleHistory == null) vehicleHistory = Collections.emptyList();
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -73,9 +78,9 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <title>Job Details - Car2Fix Mechanic</title>
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-        <link rel="stylesheet" href="${pageContext.request.contextPath}/mechanic/mechanic-ui.css">
+        <link rel="stylesheet" href="${pageContext.request.contextPath}/mechanic/mechanic-ui.css?v=20260702-jobdetails-fix">
     </head>
-    <body>
+    <body class="job-workspace-page">
         <div class="layout">
             <aside class="sidebar">
                 <div class="brand">
@@ -85,9 +90,10 @@
 
                 <ul class="nav-list">
                     <li><a href="${pageContext.request.contextPath}/mechanic/dashboard" class="nav-link"><i class="fas fa-gauge-high"></i><span>Dashboard</span></a></li>
-                    <li><a href="${pageContext.request.contextPath}/mechanic/jobs" class="nav-link"><i class="fas fa-clipboard-list"></i><span>My Jobs</span></a></li>
+                    <li><a href="${pageContext.request.contextPath}/mechanic/jobs" class="nav-link active"><i class="fas fa-clipboard-list"></i><span>My Jobs</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJobId) %>" class="nav-link"><i class="fas fa-box-open"></i><span>Inventory</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/vehicle-history?jobOrderId=<%= esc(selectedJobId) %>" class="nav-link"><i class="fas fa-clock-rotate-left"></i><span>Vehicle History</span></a></li>
+                    <li><a href="${pageContext.request.contextPath}/staff/profile" class="nav-link"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
                 </ul>
 
                 <div class="sidebar-foot">
@@ -104,239 +110,256 @@
             </aside>
 
             <main class="main">
-                <% if (selectedJob == null) { %>
-                <div class="topbar">
-                    <div>
+                <div class="job-workspace-wrap">
+                    <div class="job-workspace-page-title">
                         <h2>Job Details</h2>
+                        <p>Handle the assigned job order without leaving the mechanic workspace.</p>
+                    </div>
+
+                    <% if (selectedJob == null) { %>
+                    <div class="job-workspace-empty">
+                        <h1>Job Details</h1>
                         <p>No job was selected.</p>
+                        <a class="btn btn-primary" href="${pageContext.request.contextPath}/mechanic/jobs">Back to My Jobs</a>
                     </div>
-                </div>
-                <div class="card panel">
-                    <div class="empty-state">
-                        <p>Select a job from <a href="${pageContext.request.contextPath}/mechanic/jobs">My Jobs</a> to open its detail page.</p>
+                    <% } else { %>
+                    <div class="job-workspace-back">
+                        <a href="${pageContext.request.contextPath}/mechanic/jobs"><i class="fas fa-arrow-left"></i> Back to Job Queue</a>
                     </div>
-                </div>
-                <% } else { %>
-                <div class="topbar">
-                    <div>
-                        <h2>Job Details</h2>
-                        <p>Full work order workspace for <strong><%= esc(selectedJob.get("job_order_id")) %></strong>.</p>
-                    </div>
-                    <div class="topbar-meta">
-                        <a class="pill" href="${pageContext.request.contextPath}/mechanic/jobs"><i class="fas fa-arrow-left"></i> Back to My Jobs</a>
-                        <div class="pill"><i class="fas fa-hashtag"></i> <span><%= esc(selectedJob.get("booking_id")) %></span></div>
-                    </div>
-                </div>
 
-                <% if (successMessage != null) { %>
-                <div class="alert alert-success"><i class="fas fa-circle-check"></i> <%= esc(successMessage) %></div>
-                <% } %>
-                <% if (errorMessage != null) { %>
-                <div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> <%= esc(errorMessage) %></div>
-                <% } %>
+                    <% if (successMessage != null) { %>
+                    <div class="alert alert-success"><i class="fas fa-circle-check"></i> <%= esc(successMessage) %></div>
+                    <% } %>
+                    <% if (errorMessage != null) { %>
+                    <div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> <%= esc(errorMessage) %></div>
+                    <% } %>
 
-                <div class="detail-grid">
-                    <section class="detail-hero">
-                        <div class="status-chip <%= statusClass(selectedJob.get("status")) %>" style="background: rgba(255,255,255,0.16); color:#fff;"><%= esc(selectedJob.get("status")) %></div>
-                        <h3><%= esc(selectedJob.get("job_order_id")) %></h3>
-                        <p>Booking <%= esc(selectedJob.get("booking_id")) %> - <%= esc(selectedJob.get("service_type")) %> - <%= esc(selectedJob.get("license_plate")) %></p>
-                        <div class="detail-facts">
-                            <div class="fact">
-                                <div class="fact-label">Customer</div>
-                                <div class="fact-value"><%= esc(selectedJob.get("customer_name")) %></div>
-                            </div>
-                            <div class="fact">
-                                <div class="fact-label">Requested Time</div>
-                                <div class="fact-value"><%= esc(selectedJob.get("requested_date")) %> <%= esc(selectedJob.get("requested_time")) %></div>
-                            </div>
-                            <div class="fact">
-                                <div class="fact-label">Vehicle</div>
-                                <div class="fact-value"><%= esc(selectedJob.get("brand_model")) %> - <%= esc(selectedJob.get("license_plate")) %></div>
-                            </div>
-                            <div class="fact">
-                                <div class="fact-label">Clock In</div>
-                                <div class="fact-value"><%= esc(selectedJob.get("start_date")) %> <%= esc(selectedJob.get("start_time")) %></div>
-                            </div>
-                            <div class="fact">
-                                <div class="fact-label">Clock Out</div>
-                                <div class="fact-value"><%= esc(text(selectedJob.get("completed_at"), "Not completed")) %></div>
-                            </div>
+                    <section class="job-workspace-header">
+                        <div>
+                            <div class="job-workspace-jo"><%= esc(selectedJob.get("job_order_id")) %></div>
+                            <h1><%= esc(selectedJob.get("service_type")) %></h1>
+                            <div class="job-workspace-sub"><%= esc(selectedJob.get("brand_model")) %> &middot; <%= esc(selectedJob.get("license_plate")) %> &middot; Booking <%= esc(selectedJob.get("booking_id")) %></div>
                         </div>
-                    </section>
-
-                    <section class="card panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Quick Actions</h3>
-                                <p>Start work, move the status forward, or complete the job.</p>
-                            </div>
-                        </div>
-                        <div class="button-row">
-                            <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
-                                <input type="hidden" name="action" value="startJob">
+                        <div class="job-workspace-header-actions">
+                            <span class="job-status-pill <%= statusClass(selectedJob.get("status")) %>"><%= esc(selectedJob.get("status")) %></span>
+                            <% if (jobLocked) { %>
+                            <div class="job-workspace-lock-note">This completed job is now read-only.</div>
+                            <% } else { %>
+                            <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details" class="job-status-form">
+                                <input type="hidden" name="action" value="updateStatus">
                                 <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> Start Job</button>
+                                <select class="select job-status-select" name="status">
+                                    <option value="Assigned" <%= "Assigned".equals(selectedJob.get("status")) ? "selected" : "" %>>Assigned</option>
+                                    <option value="In Progress" <%= "In Progress".equals(selectedJob.get("status")) ? "selected" : "" %>>In Progress</option>
+                                    <option value="Awaiting Parts" <%= "Awaiting Parts".equals(selectedJob.get("status")) ? "selected" : "" %>>Awaiting Parts</option>
+                                    <option value="Quality Check" <%= "Quality Check".equals(selectedJob.get("status")) ? "selected" : "" %>>Quality Check</option>
+                                    <option value="Completed" <%= "Completed".equals(selectedJob.get("status")) ? "selected" : "" %>>Completed</option>
+                                </select>
+                                <button type="submit" class="btn btn-secondary">Update Status</button>
                             </form>
-                            <a class="btn btn-primary" href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJobId) %>"><i class="fas fa-box-open"></i> Open Inventory</a>
-                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/vehicle-history?jobOrderId=<%= esc(selectedJobId) %>"><i class="fas fa-clock-rotate-left"></i> Vehicle History</a>
-                        </div>
-
-                        <div style="height: 14px;"></div>
-
-                        <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details" class="inline-form">
-                            <input type="hidden" name="action" value="updateStatus">
-                            <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                            <select class="select" name="status">
-                                <option value="Assigned" <%= "Assigned".equals(selectedJob.get("status")) ? "selected" : "" %>>Assigned</option>
-                                <option value="In Progress" <%= "In Progress".equals(selectedJob.get("status")) ? "selected" : "" %>>In Progress</option>
-                                <option value="Awaiting Parts" <%= "Awaiting Parts".equals(selectedJob.get("status")) ? "selected" : "" %>>Awaiting Parts</option>
-                                <option value="Quality Check" <%= "Quality Check".equals(selectedJob.get("status")) ? "selected" : "" %>>Quality Check</option>
-                                <option value="Completed" <%= "Completed".equals(selectedJob.get("status")) ? "selected" : "" %>>Completed</option>
-                            </select>
-                            <button type="submit" class="btn btn-secondary"><i class="fas fa-arrows-rotate"></i> Update Status</button>
-                        </form>
-                    </section>
-
-                    <section class="metric-strip">
-                        <div class="metric">
-                            <span class="label">Completion Time</span>
-                            <span class="value"><%= esc(text(selectedJob.get("completed_at"), "Not completed")) %></span>
-                        </div>
-                        <div class="metric">
-                            <span class="label">Actual Duration</span>
-                            <span class="value"><%= esc(selectedJob.get("actual_duration")) %></span>
-                        </div>
-                        <div class="metric">
-                            <span class="label">Labor Cost</span>
-                            <span class="value">RM <%= money(selectedJob.get("labor_cost")) %></span>
+                            <% } %>
                         </div>
                     </section>
 
-                    <section class="card panel">
-                        <div class="info-grid">
-                            <div class="info-box">
-                                <h4>Customer & Vehicle</h4>
-                                <div class="info-list">
-                                    <div><strong>Customer:</strong> <%= esc(selectedJob.get("customer_name")) %></div>
-                                    <div><strong>Phone:</strong> <%= esc(text(selectedJob.get("phone_number"), "-")) %></div>
-                                    <div><strong>Vehicle:</strong> <%= esc(selectedJob.get("brand_model")) %> (<%= esc(selectedJob.get("license_plate")) %>)</div>
-                                    <div><strong>Year:</strong> <%= esc(text(selectedJob.get("year_manufactured"), "-")) %></div>
-                                    <div><strong>Color:</strong> <%= esc(text(selectedJob.get("color"), "-")) %></div>
-                                </div>
-                            </div>
-                            <div class="info-box">
-                                <h4>Notes</h4>
-                                <div class="info-list">
-                                    <div><strong>Customer Notes:</strong> <%= esc(text(selectedJob.get("customer_notes"), "No customer notes.")) %></div>
-                                    <div><strong>Front Desk Notes:</strong> <%= esc(text(selectedJob.get("staff_notes"), "No staff notes.")) %></div>
-                                    <div><strong>Service Notes:</strong> <%= esc(text(selectedJob.get("service_notes"), "No mechanic notes yet.")) %></div>
-                                </div>
-                            </div>
+                    <section class="job-workspace-summary-grid" aria-label="Job overview">
+                        <div class="job-workspace-summary-card">
+                            <span class="job-workspace-summary-label">Customer</span>
+                            <strong><%= esc(selectedJob.get("customer_name")) %></strong>
+                            <span><%= esc(text(selectedJob.get("phone_number"), "No phone number")) %></span>
+                        </div>
+                        <div class="job-workspace-summary-card">
+                            <span class="job-workspace-summary-label">Vehicle</span>
+                            <strong><%= esc(selectedJob.get("brand_model")) %></strong>
+                            <span><%= esc(selectedJob.get("license_plate")) %></span>
+                        </div>
+                        <div class="job-workspace-summary-card">
+                            <span class="job-workspace-summary-label">Timeline</span>
+                            <strong><%= esc(text(selectedJob.get("requested_date"), "No requested date")) %></strong>
+                            <span>Started <%= esc(text(selectedJob.get("start_date"), "Pending")) %></span>
                         </div>
                     </section>
 
-                    <section class="card panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Front Desk Conversation</h3>
-                                <p>Structured job messages and issue updates for this work order.</p>
-                            </div>
+                    <div class="job-workspace-grid-two">
+                        <section class="job-workspace-panel">
+                            <h3>Customer</h3>
+                            <div class="job-workspace-kv"><span>Name:</span> <b><%= esc(selectedJob.get("customer_name")) %></b></div>
+                            <div class="job-workspace-kv"><span>Phone:</span> <span><%= esc(text(selectedJob.get("phone_number"), "-")) %></span></div>
+                        </section>
+
+                        <section class="job-workspace-panel">
+                            <h3>Vehicle</h3>
+                            <div class="job-workspace-kv"><span>Model:</span> <b><%= esc(selectedJob.get("brand_model")) %></b></div>
+                            <div class="job-workspace-kv"><span>Plate:</span> <span><%= esc(selectedJob.get("license_plate")) %></span></div>
+                            <div class="job-workspace-kv"><span>Year:</span> <span><%= esc(text(selectedJob.get("year_manufactured"), "-")) %></span></div>
+                        </section>
+                    </div>
+
+                    <section class="job-workspace-panel">
+                        <h3>Service Requested</h3>
+                        <div class="job-workspace-service-name"><%= esc(selectedJob.get("service_type")) %></div>
+                        <div class="job-workspace-issue-box"><%= esc(text(selectedJob.get("customer_notes"), "No customer issue note was recorded.")) %></div>
+                    </section>
+
+                    <section class="job-workspace-panel">
+                        <div class="job-workspace-history-head">
+                            <h3>Vehicle Service History</h3>
+                            <a class="job-workspace-inline-link" href="${pageContext.request.contextPath}/mechanic/vehicle-history?jobOrderId=<%= esc(selectedJobId) %>">Open full history</a>
                         </div>
-                        <div class="history-list">
-                            <% if (jobMessages.isEmpty()) { %>
-                            <div class="empty-state">No job messages recorded yet.</div>
+                        <div class="job-workspace-history-list">
+                            <% if (vehicleHistory.isEmpty()) { %>
+                            <div class="job-workspace-empty-note">No service history available for this vehicle.</div>
                             <% } else {
-                                   for (Map<String, Object> message : jobMessages) { %>
-                            <div class="history-item">
-                                <strong><%= esc(message.get("message_type")) %></strong>
-                                <div class="subtle"><%= esc(text(message.get("sender_name"), "Unknown")) %> - <%= esc(text(message.get("sender_role"), "User")) %> - <%= esc(message.get("created_at")) %></div>
-                                <div style="margin-top:8px;"><%= esc(message.get("message_text")) %></div>
+                                   for (Map<String, Object> row : vehicleHistory) { %>
+                            <div class="job-workspace-history-item">
+                                <div class="job-workspace-history-top">
+                                    <strong><%= esc(row.get("service_type")) %></strong>
+                                    <span><%= esc(text(row.get("requested_date"), "-")) %></span>
+                                </div>
+                                <div class="job-workspace-history-note">
+                                    Job <%= esc(text(row.get("job_order_id"), "-")) %> &middot; <%= esc(text(row.get("status"), "-")) %> &middot; <%= esc(text(row.get("parts_used_summary"), "No parts summary")) %>
+                                </div>
                             </div>
                             <%     }
                                } %>
                         </div>
                     </section>
 
-                    <section class="card panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Service Notes & Time Tracking</h3>
-                                <p>Record findings, labor, and completion context for this job.</p>
-                            </div>
-                        </div>
+                    <section class="job-workspace-panel">
+                        <h3>Service Notes</h3>
+                        <% if (jobLocked) { %>
+                        <div class="job-workspace-empty-note">This job is completed. Service notes and labor cost can no longer be changed.</div>
+                        <% } %>
                         <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
                             <input type="hidden" name="action" value="saveNotes">
                             <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                            <div class="split-grid">
-                                <div>
-                                    <label class="small-note">Mechanic observations / service notes</label>
-                                    <textarea class="textarea" name="serviceNotes" placeholder="Record findings, work completed, and anything the front desk should know."><%= esc(text(selectedJob.get("service_notes"), "")) %></textarea>
-                                </div>
+                            <textarea class="job-workspace-textarea" name="serviceNotes" placeholder="Document diagnostics, repairs performed, and recommendations." <%= jobLocked ? "disabled" : "" %>><%= esc(text(selectedJob.get("service_notes"), "")) %></textarea>
+                            <div class="job-workspace-notes-grid">
                                 <div>
                                     <label class="small-note">Labor cost (RM)</label>
-                                    <input class="control" type="number" step="0.01" min="0" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), "")) %>" placeholder="0.00">
-                                    <div style="height: 12px;"></div>
+                                    <input class="control" type="number" step="0.01" min="0" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), text(selectedJob.get("estimated_labor_cost"), ""))) %>" placeholder="0.00" <%= jobLocked ? "disabled" : "" %>>
+                                    <div class="small-note">Auto-filled from the selected service type estimated cost.</div>
+                                </div>
+                                <div>
                                     <label class="small-note">Clock-in time</label>
                                     <input class="control" type="text" value="<%= esc(text(selectedJob.get("start_date"), "-")) %> <%= esc(text(selectedJob.get("start_time"), "")) %>" disabled>
-                                    <div style="height: 12px;"></div>
+                                </div>
+                                <div>
                                     <label class="small-note">Clock-out time</label>
                                     <input class="control" type="text" value="<%= esc(text(selectedJob.get("completed_at"), "Not completed")) %>" disabled>
                                 </div>
                             </div>
-                            <div style="height: 14px;"></div>
-                            <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk"></i> Add Service Notes</button>
-                        </form>
-                        <div style="height: 12px;"></div>
-                        <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
-                            <input type="hidden" name="action" value="completeJob">
-                            <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
+                            <% if (jobLocked) { %>
                             <input type="hidden" name="serviceNotes" value="<%= esc(text(selectedJob.get("service_notes"), "")) %>">
-                            <input type="hidden" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), "")) %>">
-                            <button type="submit" class="btn btn-secondary"><i class="fas fa-flag-checkered"></i> Complete Job</button>
+                            <input type="hidden" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), text(selectedJob.get("estimated_labor_cost"), ""))) %>">
+                            <% } %>
+                            <div class="job-workspace-form-actions">
+                                <button type="submit" class="btn btn-primary" <%= jobLocked ? "disabled" : "" %>><i class="fas fa-floppy-disk"></i> Save Notes</button>
+                            </div>
                         </form>
                     </section>
 
-                    <section class="card panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Workflow Shortcuts</h3>
-                                <p>Inventory usage and vehicle history now live on dedicated mechanic pages.</p>
-                            </div>
+                    <section class="job-workspace-panel">
+                        <div class="job-workspace-parts-head">
+                            <h3>Parts Used</h3>
+                            <% if (!jobLocked) { %>
+                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJobId) %>"><i class="fas fa-plus"></i> Manage Parts</a>
+                            <% } %>
                         </div>
-                        <div class="button-row">
-                            <a class="btn btn-primary" href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJobId) %>"><i class="fas fa-box-open"></i> Open Inventory Page</a>
-                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/vehicle-history?jobOrderId=<%= esc(selectedJobId) %>"><i class="fas fa-clock-rotate-left"></i> Open Vehicle History</a>
+                        <% if (selectedJobParts.isEmpty()) { %>
+                        <div class="job-workspace-empty-note">No parts logged yet for this job.</div>
+                        <% } else { %>
+                        <div class="job-workspace-table-shell">
+                            <table class="job-workspace-parts-table">
+                                <thead>
+                                    <tr>
+                                        <th>Part</th>
+                                        <th class="num">Qty</th>
+                                        <th class="num">Unit Price</th>
+                                        <th class="num">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <% for (Map<String, Object> part : selectedJobParts) { %>
+                                    <tr>
+                                        <td>
+                                            <strong><%= esc(part.get("part_name")) %></strong>
+                                            <div class="subtle"><%= esc(text(part.get("category"), "General")) %></div>
+                                        </td>
+                                        <td class="num"><%= esc(part.get("qty_used")) %></td>
+                                        <td class="num">RM <%= money(part.get("unit_price")) %></td>
+                                        <td class="num">RM <%= money(part.get("subtotal")) %></td>
+                                    </tr>
+                                    <% } %>
+                                </tbody>
+                            </table>
                         </div>
+                        <% } %>
                     </section>
 
-                    <section class="card panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Report Issue / Quick Note</h3>
-                                <p>Send workshop updates back to the front desk using the structured message history.</p>
+                    <section class="job-workspace-grid-two">
+                        <section class="job-workspace-panel">
+                            <h3>Workshop Feed</h3>
+                            <div class="job-workspace-history-list">
+                                <% if (jobMessages.isEmpty()) { %>
+                                <div class="job-workspace-empty-note">No structured job messages recorded yet.</div>
+                                <% } else {
+                                       for (Map<String, Object> message : jobMessages) { %>
+                                <div class="job-workspace-history-item">
+                                    <div class="job-workspace-history-top">
+                                        <strong><%= esc(message.get("message_type")) %></strong>
+                                        <span><%= esc(text(message.get("created_at"), "-")) %></span>
+                                    </div>
+                                    <div class="job-workspace-history-note"><%= esc(text(message.get("sender_name"), "Unknown")) %> &middot; <%= esc(text(message.get("sender_role"), "User")) %></div>
+                                    <div class="job-workspace-history-note"><%= esc(message.get("message_text")) %></div>
+                                </div>
+                                <%     }
+                                   } %>
                             </div>
-                        </div>
-                        <div class="split-grid">
+                        </section>
+
+                        <section class="job-workspace-panel">
+                            <h3>Escalation</h3>
+                            <% if (jobLocked) { %>
+                            <div class="job-workspace-empty-note">This completed job is locked. New issue reports and notes are disabled.</div>
+                            <% } %>
+                            <div class="job-workspace-escalation-grid">
+                                <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
+                                    <input type="hidden" name="action" value="reportIssue">
+                                    <input type="hidden" name="jobOrderId" value="<%= esc(selectedJobId) %>">
+                                    <label class="small-note">Report issue</label>
+                                    <textarea class="job-workspace-textarea small" name="issueNote" placeholder="Additional fault found, approval required, or job blocked reason." <%= jobLocked ? "disabled" : "" %>></textarea>
+                                    <button type="submit" class="btn btn-danger" <%= jobLocked ? "disabled" : "" %>>Report Issue</button>
+                                </form>
+                                <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
+                                    <input type="hidden" name="action" value="quickNote">
+                                    <input type="hidden" name="jobOrderId" value="<%= esc(selectedJobId) %>">
+                                    <label class="small-note">Quick note</label>
+                                    <textarea class="job-workspace-textarea small" name="frontDeskNote" placeholder="Short update back to front desk." <%= jobLocked ? "disabled" : "" %>></textarea>
+                                    <button type="submit" class="btn btn-secondary" <%= jobLocked ? "disabled" : "" %>>Send Note</button>
+                                </form>
+                            </div>
+                        </section>
+                    </section>
+
+                    <section class="job-workspace-complete-bar">
+                        <div class="job-workspace-complete-note">Completing this job keeps the backend workflow intact and sends the work order forward using the existing system actions.</div>
+                        <div class="job-workspace-complete-actions">
+                            <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJobId) %>">Open Inventory</a>
+                            <% if (!jobLocked) { %>
                             <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
-                                <input type="hidden" name="action" value="reportIssue">
-                                <input type="hidden" name="jobOrderId" value="<%= esc(selectedJobId) %>">
-                                <label class="small-note">Report issue</label>
-                                <textarea class="textarea" name="issueNote" placeholder="Example: Additional leak found, approval required before proceeding."></textarea>
-                                <div style="height: 12px;"></div>
-                                <button type="submit" class="btn btn-danger"><i class="fas fa-bug"></i> Report Issue</button>
+                                <input type="hidden" name="action" value="completeJob">
+                                <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
+                                <input type="hidden" name="serviceNotes" value="<%= esc(text(selectedJob.get("service_notes"), "")) %>">
+                                <input type="hidden" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), "")) %>">
+                                <button type="submit" class="btn btn-primary">Complete Job Order</button>
                             </form>
-                            <form method="post" action="${pageContext.request.contextPath}/mechanic/job-details">
-                                <input type="hidden" name="action" value="quickNote">
-                                <input type="hidden" name="jobOrderId" value="<%= esc(selectedJobId) %>">
-                                <label class="small-note">Quick note to front desk</label>
-                                <textarea class="textarea" name="frontDeskNote" placeholder="Example: Customer may need tyre replacement quote after inspection."></textarea>
-                                <div style="height: 12px;"></div>
-                                <button type="submit" class="btn btn-secondary"><i class="fas fa-paper-plane"></i> Send Note</button>
-                            </form>
+                            <% } else { %>
+                            <span class="job-workspace-lock-note">Completed jobs cannot be modified further.</span>
+                            <% } %>
                         </div>
                     </section>
+                    <% } %>
                 </div>
-                <% } %>
             </main>
         </div>
     </body>

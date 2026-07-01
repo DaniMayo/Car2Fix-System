@@ -387,6 +387,22 @@ public class UserDAO {
         return false;
     }
 
+    public boolean updateStaffPhoneNumber(int userId, String phoneNumber) {
+        String query = "UPDATE users SET phone_number = ? "
+                + "WHERE user_id = ? AND deleted_at IS NULL AND role_id IN (2, 4)";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setString(1, phoneNumber);
+            pstmt.setInt(2, userId);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return false;
+    }
+
     public boolean updateStaffStatus(int userId, boolean active) {
         String query = "UPDATE users SET is_active = ? WHERE user_id = ? AND deleted_at IS NULL AND role_id IN (1, 2, 4)";
 

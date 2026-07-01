@@ -50,6 +50,12 @@ public class MechanicJobDetailsServlet extends HttpServlet {
         }
 
         List<Map<String, Object>> jobMessages = mechanicDashboardDAO.getJobMessages(jobOrderId);
+        List<Map<String, Object>> selectedJobParts = mechanicDashboardDAO.getJobParts(jobOrderId);
+        List<Map<String, Object>> vehicleHistory = java.util.Collections.emptyList();
+        Object vehicleId = selectedJob.get("vehicle_id");
+        if (vehicleId != null) {
+            vehicleHistory = mechanicDashboardDAO.getVehicleHistory(String.valueOf(vehicleId));
+        }
 
         HttpSession session = request.getSession(false);
         if (session != null) {
@@ -68,6 +74,8 @@ public class MechanicJobDetailsServlet extends HttpServlet {
         request.setAttribute("selectedJob", selectedJob);
         request.setAttribute("selectedJobId", jobOrderId);
         request.setAttribute("jobMessages", jobMessages);
+        request.setAttribute("selectedJobParts", selectedJobParts);
+        request.setAttribute("vehicleHistory", vehicleHistory);
 
         request.getRequestDispatcher("/mechanic/job-details.jsp").forward(request, response);
     }
@@ -93,6 +101,20 @@ public class MechanicJobDetailsServlet extends HttpServlet {
         if (!mechanicDashboardDAO.isJobAssignedToMechanic(jobOrderId, mechanic.getUserId())) {
             session.setAttribute("errorMessage", "You do not have access to that job.");
             response.sendRedirect(request.getContextPath() + "/mechanic/jobs");
+            return;
+        }
+
+        Map<String, Object> selectedJob = mechanicDashboardDAO.getJobDetail(mechanic.getUserId(), jobOrderId);
+        if (selectedJob == null) {
+            session.setAttribute("errorMessage", "Job not found or you do not have access to it.");
+            response.sendRedirect(request.getContextPath() + "/mechanic/jobs");
+            return;
+        }
+
+        String currentStatus = selectedJob.get("status") == null ? "" : String.valueOf(selectedJob.get("status")).trim();
+        if ("Completed".equalsIgnoreCase(currentStatus)) {
+            session.setAttribute("errorMessage", "Completed jobs are locked and can no longer be updated.");
+            redirectToDetails(request, response, jobOrderId);
             return;
         }
 

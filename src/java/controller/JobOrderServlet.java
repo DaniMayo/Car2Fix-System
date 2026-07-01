@@ -228,7 +228,7 @@ public class JobOrderServlet extends HttpServlet {
 
     private String normalizeStatus(String value) {
         if (value == null || value.trim().isEmpty()) {
-            return "Assigned";
+            return "Unassigned";
         }
         return value.trim();
     }

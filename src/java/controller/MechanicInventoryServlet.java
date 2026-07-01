@@ -2,6 +2,7 @@ package controller;
 
 import dao.JobOrderDAO;
 import dao.MechanicDashboardDAO;
+import dao.PartDAO;
 import model.User;
 import java.io.IOException;
 import java.net.URLEncoder;
@@ -22,11 +23,13 @@ public class MechanicInventoryServlet extends HttpServlet {
 
     private MechanicDashboardDAO mechanicDashboardDAO;
     private JobOrderDAO jobOrderDAO;
+    private PartDAO partDAO;
 
     @Override
     public void init() {
         mechanicDashboardDAO = new MechanicDashboardDAO();
         jobOrderDAO = new JobOrderDAO();
+        partDAO = new PartDAO();
     }
 
     @Override
@@ -45,6 +48,7 @@ public class MechanicInventoryServlet extends HttpServlet {
         Map<String, Integer> stats = mechanicDashboardDAO.getQuickStats(mechanic.getUserId());
         List<Map<String, Object>> lowInventory = mechanicDashboardDAO.getLowInventoryAlerts();
         List<Map<String, Object>> partResults = mechanicDashboardDAO.searchParts(partSearch, stockFilter);
+        List<String> partCategories = partDAO.getPartCategories();
 
         if (selectedJobId == null) {
             selectedJobId = chooseDefaultJob(allJobs);
@@ -87,6 +91,7 @@ public class MechanicInventoryServlet extends HttpServlet {
         request.setAttribute("partRequests", partRequests);
         request.setAttribute("partSearch", partSearch);
         request.setAttribute("stockFilter", stockFilter);
+        request.setAttribute("partCategories", partCategories);
 
         request.getRequestDispatcher("/mechanic/inventory.jsp").forward(request, response);
     }
@@ -114,6 +119,20 @@ public class MechanicInventoryServlet extends HttpServlet {
         if (!mechanicDashboardDAO.isJobAssignedToMechanic(jobOrderId, mechanic.getUserId())) {
             session.setAttribute("errorMessage", "You do not have access to that job.");
             response.sendRedirect(request.getContextPath() + "/mechanic/jobs");
+            return;
+        }
+
+        Map<String, Object> selectedJob = mechanicDashboardDAO.getJobDetail(mechanic.getUserId(), jobOrderId);
+        if (selectedJob == null) {
+            session.setAttribute("errorMessage", "Job not found or you do not have access to it.");
+            response.sendRedirect(request.getContextPath() + "/mechanic/jobs");
+            return;
+        }
+
+        String currentStatus = selectedJob.get("status") == null ? "" : String.valueOf(selectedJob.get("status")).trim();
+        if ("Completed".equalsIgnoreCase(currentStatus)) {
+            session.setAttribute("errorMessage", "Completed jobs are locked and inventory can no longer be changed.");
+            redirectToInventory(request, response, jobOrderId, partSearch, stockFilter);
             return;
         }
 
@@ -155,23 +174,48 @@ public class MechanicInventoryServlet extends HttpServlet {
                 }
                 break;
             case "requestPart":
-                String requestPartName = trimToNull(request.getParameter("requestPartName"));
-                String requestCategory = trimToNull(request.getParameter("requestCategory"));
+                String requestPartId = trimToNull(request.getParameter("requestPartId"));
+                String customPartName = trimToNull(request.getParameter("customPartName"));
+                String customCategory = trimToNull(request.getParameter("customCategory"));
                 String requestReason = trimToNull(request.getParameter("requestReason"));
                 int requestQuantity = parseInt(request.getParameter("requestQuantity"), 1);
-                if (requestPartName != null) {
-                    success = mechanicDashboardDAO.createPartRequest(
-                            jobOrderId,
-                            mechanic.getUserId(),
-                            requestPartName,
-                            requestCategory,
-                            requestQuantity,
-                            requestReason
-                    );
-                    successMessage = "Inventory request sent to front desk.";
-                    errorMessage = "Unable to send the inventory request.";
+                if ("OTHER".equalsIgnoreCase(requestPartId)) {
+                    if (customPartName != null && customCategory != null) {
+                        success = mechanicDashboardDAO.createPartRequest(
+                                jobOrderId,
+                                mechanic.getUserId(),
+                                customPartName,
+                                customCategory,
+                                requestQuantity,
+                                requestReason
+                        );
+                        successMessage = "Custom inventory request sent to front desk.";
+                        errorMessage = "Unable to send the custom inventory request.";
+                    } else {
+                        errorMessage = "Enter the part name and choose a category for other inventory requests.";
+                    }
+                } else if (requestPartId != null) {
+                    Map<String, Object> lowInventoryPart = mechanicDashboardDAO.getLowInventoryPartById(requestPartId);
+                    if (lowInventoryPart != null) {
+                        String requestPartName = lowInventoryPart.get("part_name") != null
+                                ? String.valueOf(lowInventoryPart.get("part_name")) : null;
+                        String requestCategory = lowInventoryPart.get("category") != null
+                                ? String.valueOf(lowInventoryPart.get("category")) : null;
+                        success = mechanicDashboardDAO.createPartRequest(
+                                jobOrderId,
+                                mechanic.getUserId(),
+                                requestPartName,
+                                requestCategory,
+                                requestQuantity,
+                                requestReason
+                        );
+                        successMessage = "Inventory request sent to front desk.";
+                        errorMessage = "Unable to send the inventory request.";
+                    } else {
+                        errorMessage = "Select a valid low-stock inventory item before sending a request.";
+                    }
                 } else {
-                    errorMessage = "Enter the inventory item name before sending a request.";
+                    errorMessage = "Select a low-stock inventory item before sending a request.";
                 }
                 break;
             default:

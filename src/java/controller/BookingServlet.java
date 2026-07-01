@@ -14,7 +14,10 @@ import java.io.IOException;
 import java.sql.Date;
 import java.sql.Time;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @WebServlet("/customer/booking")
 public class BookingServlet extends HttpServlet {
@@ -109,14 +112,15 @@ public class BookingServlet extends HttpServlet {
         
         try {
             String vehicleId = trim(request.getParameter("vehicleId"));
+            String serviceTypeIdsParam = trim(request.getParameter("serviceTypeIds"));
+            String serviceTypeNamesParam = trim(request.getParameter("serviceTypeNames"));
             String serviceTypeIdParam = trim(request.getParameter("serviceTypeId"));
             String legacyServiceTypeParam = trim(request.getParameter("serviceType"));
             String requestedDateParam = trim(request.getParameter("requestedDate"));
             String requestedTimeParam = trim(request.getParameter("requestedTime"));
 
             if (vehicleId == null || vehicleId.trim().isEmpty()
-                    || (serviceTypeIdParam == null || serviceTypeIdParam.trim().isEmpty())
-                    && (legacyServiceTypeParam == null || legacyServiceTypeParam.trim().isEmpty())
+                    || isBlank(serviceTypeIdsParam) && isBlank(serviceTypeIdParam) && isBlank(legacyServiceTypeParam)
                     || requestedDateParam == null || requestedDateParam.trim().isEmpty()
                     || requestedTimeParam == null || requestedTimeParam.trim().isEmpty()) {
                 session.setAttribute("errorMessage", "Please complete all booking details.");
@@ -131,7 +135,7 @@ public class BookingServlet extends HttpServlet {
                 return;
             }
 
-            int serviceTypeId = parseServiceTypeId(serviceTypeIdParam, legacyServiceTypeParam);
+            List<Integer> serviceTypeIds = parseServiceTypeIds(serviceTypeIdsParam, serviceTypeIdParam, legacyServiceTypeParam);
             Date requestedDate = Date.valueOf(requestedDateParam);
             Time requestedTime = Time.valueOf(requestedTimeParam + ":00");
             String notes = trim(request.getParameter("notes"));
@@ -142,15 +146,29 @@ public class BookingServlet extends HttpServlet {
                 return;
             }
 
-            ServiceType serviceType = serviceTypeDAO.getServiceTypeById(serviceTypeId);
-            
-            if (serviceType == null) {
-                session.setAttribute("errorMessage", "Invalid service type selected.");
+            List<ServiceType> selectedServices = new ArrayList<>();
+            int estimatedDuration = 0;
+            for (Integer serviceTypeId : serviceTypeIds) {
+                ServiceType serviceType = serviceTypeDAO.getServiceTypeById(serviceTypeId);
+                if (serviceType == null) {
+                    session.setAttribute("errorMessage", "Invalid service type selected.");
+                    response.sendRedirect(request.getContextPath() + "/customer/booking?vehicleId=" + vehicleId);
+                    return;
+                }
+                selectedServices.add(serviceType);
+                estimatedDuration += resolveEstimatedDuration(serviceType);
+            }
+
+            if (estimatedDuration <= 0) {
+                estimatedDuration = 60;
+            }
+
+            String combinedServiceNames = buildCombinedServiceNames(selectedServices, serviceTypeNamesParam);
+            if (combinedServiceNames.length() > 100) {
+                session.setAttribute("errorMessage", "The selected services are too long to save in one booking. Please select fewer services.");
                 response.sendRedirect(request.getContextPath() + "/customer/booking?vehicleId=" + vehicleId);
                 return;
             }
-
-            int estimatedDuration = resolveEstimatedDuration(serviceType);
             
             // Check for booking conflicts
             boolean hasConflict = bookingDAO.hasBookingConflict(vehicleId, requestedDate, requestedTime, estimatedDuration);
@@ -165,8 +183,14 @@ public class BookingServlet extends HttpServlet {
             // Create booking
             Booking booking = new Booking();
             booking.setVehicleId(vehicleId);
-            booking.setServiceTypeId(serviceTypeId);
-            booking.setServiceType(serviceType.getServiceName());
+            booking.setServiceTypeId(serviceTypeIds.size() == 1 ? serviceTypeIds.get(0) : null);
+            booking.setServiceType(combinedServiceNames);
+            booking.setServiceTypeIds(serviceTypeIds);
+            List<String> selectedServiceNames = new ArrayList<>();
+            for (ServiceType selectedService : selectedServices) {
+                selectedServiceNames.add(selectedService.getServiceName());
+            }
+            booking.setServiceTypeNames(selectedServiceNames);
             booking.setRequestedDate(requestedDate);
             booking.setRequestedTime(requestedTime);
             booking.setEstimatedDuration(estimatedDuration);
@@ -194,12 +218,51 @@ public class BookingServlet extends HttpServlet {
         return value == null ? null : value.trim();
     }
 
-    private int parseServiceTypeId(String serviceTypeIdParam, String legacyServiceTypeParam) {
-        String value = serviceTypeIdParam;
-        if (value == null || value.isEmpty()) {
-            value = legacyServiceTypeParam;
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private List<Integer> parseServiceTypeIds(String multiValueParam, String serviceTypeIdParam, String legacyServiceTypeParam) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        String source = !isBlank(multiValueParam) ? multiValueParam : serviceTypeIdParam;
+        if (isBlank(source)) {
+            source = legacyServiceTypeParam;
         }
-        return Integer.parseInt(value);
+
+        if (isBlank(source)) {
+            throw new IllegalArgumentException("No service selected.");
+        }
+
+        String[] parts = source.split(",");
+        for (String part : parts) {
+            String trimmed = trim(part);
+            if (!isBlank(trimmed)) {
+                ids.add(Integer.parseInt(trimmed));
+            }
+        }
+
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("No service selected.");
+        }
+
+        return new ArrayList<>(ids);
+    }
+
+    private String buildCombinedServiceNames(List<ServiceType> selectedServices, String fallbackNames) {
+        List<String> names = new ArrayList<>();
+        if (selectedServices != null) {
+            for (ServiceType service : selectedServices) {
+                if (service != null && !isBlank(service.getServiceName())) {
+                    names.add(service.getServiceName().trim());
+                }
+            }
+        }
+
+        if (!names.isEmpty()) {
+            return String.join(", ", names);
+        }
+
+        return fallbackNames != null ? fallbackNames.trim() : "";
     }
 
     private int resolveEstimatedDuration(ServiceType serviceType) {

@@ -22,7 +22,6 @@
 %>
 <%
     List<Map<String, String>> serviceTypes = new ArrayList<>();
-    List<Map<String, String>> recentBookings = new ArrayList<>();
     List<Map<String, String>> existingVehicles = new ArrayList<>();
     String loadError = null;
     String selectedUserId = request.getParameter("userId");
@@ -90,28 +89,6 @@
             }
         }
 
-        String recentSql = "SELECT b.booking_id, b.status, b.requested_date, b.requested_time, "
-                + "u.full_name, u.phone_number, v.license_plate, v.brand_model, b.service_type "
-                + "FROM bookings b "
-                + "LEFT JOIN vehicles v ON b.vehicle_id = v.vehicle_id "
-                + "LEFT JOIN users u ON v.user_id = u.user_id "
-                + "WHERE b.is_active = 1 "
-                + "ORDER BY b.booked_at DESC LIMIT 6";
-        ps = conn.prepareStatement(recentSql);
-        rs = ps.executeQuery();
-        while (rs.next()) {
-            Map<String, String> item = new HashMap<>();
-            item.put("bookingId", rs.getString("booking_id"));
-            item.put("status", rs.getString("status"));
-            item.put("requestedDate", rs.getString("requested_date"));
-            item.put("requestedTime", rs.getString("requested_time"));
-            item.put("customerName", rs.getString("full_name"));
-            item.put("phoneNumber", rs.getString("phone_number"));
-            item.put("licensePlate", rs.getString("license_plate"));
-            item.put("brandModel", rs.getString("brand_model"));
-            item.put("serviceType", rs.getString("service_type"));
-            recentBookings.add(item);
-        }
     } catch (SQLException e) {
         e.printStackTrace();
         loadError = "Unable to load walk-in booking data.";
@@ -239,36 +216,13 @@
                 background: #e0e7ff;
                 color: #3730a3;
             }
-            .summary-card {
-                display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 12px;
-                margin-bottom: 18px;
-            }
-            .summary-item {
-                background: #f8fafc;
-                border: 1px solid #e5e7eb;
-                border-radius: 8px;
-                padding: 14px;
-            }
-            .summary-item span {
-                display: block;
-                color: #6b7280;
-                font-size: 12px;
-                margin-bottom: 4px;
-            }
-            .summary-item strong {
-                color: #111827;
-                font-size: 15px;
-            }
             @media (max-width: 1100px) {
                 .page-grid {
                     grid-template-columns: 1fr;
                 }
             }
             @media (max-width: 700px) {
-                .form-grid,
-                .summary-card {
+                .form-grid {
                     grid-template-columns: 1fr;
                 }
             }
@@ -287,6 +241,7 @@
                 <li><a href="${pageContext.request.contextPath}/staff/joborders.jsp"><i class="fas fa-tools"></i><span>Job Orders</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/customers.jsp"><i class="fas fa-users"></i><span>Customers</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/payments.jsp"><i class="fas fa-credit-card"></i><span>Payments</span></a></li>
+                <li><a href="${pageContext.request.contextPath}/staff/profile"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
             </ul>
             <%@ include file="includes/sidebar-footer.jspf" %>
         </div>
@@ -322,21 +277,6 @@
                     <div class="panel-block">
                         <h2 class="panel-title">Create Booking</h2>
                         <p class="panel-subtitle">If the phone number already belongs to an existing customer, the system will reuse that customer record. If the license plate already exists under that same customer, it will reuse the existing vehicle too.</p>
-
-                        <div class="summary-card">
-                            <div class="summary-item">
-                                <span>Booking source</span>
-                                <strong>Walk-In Front Desk</strong>
-                            </div>
-                            <div class="summary-item">
-                                <span>Default schedule</span>
-                                <strong>Today / Now</strong>
-                            </div>
-                            <div class="summary-item">
-                                <span>Saved into</span>
-                                <strong>Bookings table</strong>
-                            </div>
-                        </div>
 
                         <form method="post" action="${pageContext.request.contextPath}/frontdesk/walkin-booking">
                             <% if (selectedCustomer != null) { %>
@@ -430,10 +370,6 @@
                                     <label for="notes">Customer Notes</label>
                                     <textarea id="notes" name="notes" class="form-control" rows="3" placeholder="Complaint, symptoms, or requested checks"></textarea>
                                 </div>
-                                <div class="form-group full-width">
-                                    <label for="staffNotes">Staff Notes</label>
-                                    <textarea id="staffNotes" name="staffNotes" class="form-control" rows="3" placeholder="Internal notes for front desk or workshop"></textarea>
-                                </div>
                             </div>
 
                             <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; flex-wrap: wrap;">
@@ -448,80 +384,7 @@
                     </div>
                 </div>
 
-                <div>
-                    <div class="panel-block">
-                        <h2 class="panel-title">Front Desk Notes</h2>
-                        <p class="panel-subtitle">A small guardrail panel so staff know how the page behaves before they hit save.</p>
-                        <div class="hint-box">
-                            <div class="hint-item">
-                                <i class="fas fa-user-check"></i>
-                                <div>
-                                    <strong>Customer reuse</strong>
-                                    <div style="color: #6b7280; margin-top: 4px;">Matching phone number will reuse the existing customer instead of creating a duplicate.</div>
-                                </div>
-                            </div>
-                            <div class="hint-item">
-                                <i class="fas fa-car-side"></i>
-                                <div>
-                                    <strong>Vehicle reuse</strong>
-                                    <div style="color: #6b7280; margin-top: 4px;">Matching license plate under the same customer will reuse the vehicle record.</div>
-                                </div>
-                            </div>
-                            <div class="hint-item">
-                                <i class="fas fa-calendar-day"></i>
-                                <div>
-                                    <strong>Conflict check</strong>
-                                    <div style="color: #6b7280; margin-top: 4px;">The page blocks overlapping active bookings for the same vehicle based on the service duration.</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="panel-block">
-                        <h2 class="panel-title">Recent Bookings</h2>
-                        <p class="panel-subtitle">Quick context for the front desk while creating a new walk-in entry.</p>
-                        <div style="overflow-x: auto;">
-                            <table class="mini-table">
-                                <thead>
-                                    <tr>
-                                        <th>Booking</th>
-                                        <th>Customer</th>
-                                        <th>Vehicle</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <% if (recentBookings.isEmpty()) { %>
-                                        <tr>
-                                            <td colspan="4" style="color: #6b7280;">No bookings found yet.</td>
-                                        </tr>
-                                    <% } else { %>
-                                        <% for (Map<String, String> item : recentBookings) { %>
-                                            <tr>
-                                                <td>
-                                                    <strong><%= esc(item.get("bookingId")) %></strong><br>
-                                                    <span style="color: #6b7280;"><%= esc(item.get("requestedDate")) %> <%= esc(item.get("requestedTime")) != null && item.get("requestedTime").length() >= 5 ? esc(item.get("requestedTime").substring(0, 5)) : "-" %></span>
-                                                </td>
-                                                <td>
-                                                    <%= esc(item.get("customerName")) %><br>
-                                                    <span style="color: #6b7280;"><%= esc(item.get("phoneNumber")) %></span>
-                                                </td>
-                                                <td>
-                                                    <%= esc(item.get("licensePlate")) %><br>
-                                                    <span style="color: #6b7280;"><%= esc(item.get("brandModel")) %></span>
-                                                </td>
-                                                <td>
-                                                    <span class="pill"><%= esc(item.get("status")) %></span><br>
-                                                    <span style="color: #6b7280;"><%= esc(item.get("serviceType")) %></span>
-                                                </td>
-                                            </tr>
-                                        <% } %>
-                                    <% } %>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+                <div></div>
             </div>
         </div>
 

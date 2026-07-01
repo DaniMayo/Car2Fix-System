@@ -63,6 +63,7 @@
     List<Map<String, Object>> partResults = (List<Map<String, Object>>) request.getAttribute("partResults");
     List<Map<String, Object>> selectedJobParts = (List<Map<String, Object>>) request.getAttribute("selectedJobParts");
     List<Map<String, Object>> partRequests = (List<Map<String, Object>>) request.getAttribute("partRequests");
+    List<String> partCategories = (List<String>) request.getAttribute("partCategories");
     Map<String, Integer> stats = (Map<String, Integer>) request.getAttribute("stats");
     Map<String, Object> selectedJob = (Map<String, Object>) request.getAttribute("selectedJob");
 
@@ -71,12 +72,14 @@
     if (partResults == null) partResults = Collections.emptyList();
     if (selectedJobParts == null) selectedJobParts = Collections.emptyList();
     if (partRequests == null) partRequests = Collections.emptyList();
+    if (partCategories == null) partCategories = Collections.emptyList();
 
     String selectedJobId = (String) request.getAttribute("selectedJobId");
     String partSearch = (String) request.getAttribute("partSearch");
     String stockFilter = (String) request.getAttribute("stockFilter");
     String successMessage = (String) request.getAttribute("successMessage");
     String errorMessage = (String) request.getAttribute("errorMessage");
+    boolean jobLocked = selectedJob != null && "Completed".equals(String.valueOf(selectedJob.get("status")).trim());
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -99,6 +102,7 @@
                     <li><a href="${pageContext.request.contextPath}/mechanic/jobs" class="nav-link"><i class="fas fa-clipboard-list"></i><span>My Jobs</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/inventory<%= selectedJobId != null ? "?jobOrderId=" + esc(selectedJobId) : "" %>" class="nav-link active"><i class="fas fa-box-open"></i><span>Inventory</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/vehicle-history<%= selectedJobId != null ? "?jobOrderId=" + esc(selectedJobId) : "" %>" class="nav-link"><i class="fas fa-clock-rotate-left"></i><span>Vehicle History</span></a></li>
+                    <li><a href="${pageContext.request.contextPath}/staff/profile" class="nav-link"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
                 </ul>
 
                 <div class="sidebar-foot">
@@ -115,7 +119,7 @@
             </aside>
 
             <main class="main">
-                <div class="topbar">
+                <div class="topbar workspace-topbar">
                     <div>
                         <h2>Inventory</h2>
                         <p>Search stock, attach parts to a job order, and keep parts requests organized from one page.</p>
@@ -156,9 +160,10 @@
                     </section>
                 </div>
 
-                <section class="card panel">
+                <section class="card panel workspace-card">
                     <div class="panel-header">
                         <div>
+                            <div class="workspace-section-label">Inventory Controls</div>
                             <h3>Inventory Search</h3>
                             <p>Pick the job order first, then search available stock by part name, category, or stock level.</p>
                         </div>
@@ -185,11 +190,12 @@
                     </form>
                 </section>
 
-                <div class="inventory-page-grid">
+                <div class="workspace-two-column inventory-workspace-grid">
                     <div>
-                        <section class="card panel">
+                        <section class="card panel workspace-card">
                             <div class="panel-header">
                                 <div>
+                                    <div class="workspace-section-label">Active Work Order</div>
                                     <h3>Selected Job</h3>
                                     <p>Inventory usage will be posted to this work order.</p>
                                 </div>
@@ -201,6 +207,10 @@
                             <% if (selectedJob == null) { %>
                             <div class="empty-state">Choose a job order above to start attaching inventory items.</div>
                             <% } else { %>
+                            <% if (jobLocked) { %>
+                            <div class="empty-state">This job is completed. Inventory changes are locked.</div>
+                            <div style="height: 14px;"></div>
+                            <% } %>
                             <div class="info-grid">
                                 <div class="info-box">
                                     <h4>Work Order</h4>
@@ -228,9 +238,10 @@
                             <% } %>
                         </section>
 
-                        <section class="card panel">
+                        <section class="card panel workspace-card">
                             <div class="panel-header">
                                 <div>
+                                    <div class="workspace-section-label">Used Components</div>
                                     <h3>Parts Used For This Job</h3>
                                     <p>Current inventory already consumed by the selected work order.</p>
                                 </div>
@@ -261,8 +272,8 @@
                                             <input type="hidden" name="partId" value="<%= esc(part.get("part_id")) %>">
                                             <input type="hidden" name="partSearch" value="<%= esc(text(partSearch, "")) %>">
                                             <input type="hidden" name="stockFilter" value="<%= esc(text(stockFilter, "")) %>">
-                                            <input class="control quantity-control" type="number" name="quantity" min="1" value="<%= esc(part.get("qty_used")) %>" required>
-                                            <button type="submit" class="btn btn-secondary"><i class="fas fa-pen"></i> Update Qty</button>
+                                            <input class="control quantity-control" type="number" name="quantity" min="1" value="<%= esc(part.get("qty_used")) %>" required <%= jobLocked ? "disabled" : "" %>>
+                                            <button type="submit" class="btn btn-secondary" <%= jobLocked ? "disabled" : "" %>><i class="fas fa-pen"></i> Update Qty</button>
                                         </form>
                                         <form method="post" action="${pageContext.request.contextPath}/mechanic/inventory">
                                             <input type="hidden" name="action" value="removeJobPart">
@@ -270,7 +281,7 @@
                                             <input type="hidden" name="partId" value="<%= esc(part.get("part_id")) %>">
                                             <input type="hidden" name="partSearch" value="<%= esc(text(partSearch, "")) %>">
                                             <input type="hidden" name="stockFilter" value="<%= esc(text(stockFilter, "")) %>">
-                                            <button type="submit" class="btn btn-danger"><i class="fas fa-trash"></i> Remove</button>
+                                            <button type="submit" class="btn btn-danger" <%= jobLocked ? "disabled" : "" %>><i class="fas fa-trash"></i> Remove</button>
                                         </form>
                                     </div>
                                 </div>
@@ -279,15 +290,20 @@
                             </div>
                         </section>
 
-                        <section class="card panel">
+                        <section class="card panel workspace-card">
                             <div class="panel-header">
                                 <div>
+                                    <div class="workspace-section-label">Stock Requests</div>
                                     <h3>Inventory Requests</h3>
                                     <p>Request unavailable items from front desk when stock does not meet the job needs.</p>
                                 </div>
                             </div>
 
                             <% if (selectedJob != null) { %>
+                            <% if (jobLocked) { %>
+                            <div class="empty-state">This completed job can no longer submit inventory requests.</div>
+                            <div style="height: 18px;"></div>
+                            <% } %>
                             <form method="post" action="${pageContext.request.contextPath}/mechanic/inventory">
                                 <input type="hidden" name="action" value="requestPart">
                                 <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
@@ -295,27 +311,47 @@
                                 <input type="hidden" name="stockFilter" value="<%= esc(text(stockFilter, "")) %>">
                                 <div class="split-grid">
                                     <div>
-                                        <label class="small-note">Part name</label>
-                                        <input class="control" type="text" name="requestPartName" placeholder="Example: Brake pad set" required>
+                                        <label class="small-note">Low-stock part</label>
+                                        <select class="select" id="requestPartId" name="requestPartId" required <%= jobLocked ? "disabled" : "" %>>
+                                            <option value="">Choose a part</option>
+                                            <% for (Map<String, Object> item : lowInventory) { %>
+                                            <option value="<%= esc(item.get("part_id")) %>" data-category="<%= esc(text(item.get("category"), "General")) %>">
+                                                <%= esc(item.get("part_name")) %>
+                                            </option>
+                                            <% } %>
+                                            <option value="OTHER">Other (Not in database)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div style="height: 12px;"></div>
+                                <div class="split-grid">
+                                    <div id="customPartNameWrap" style="display: none;">
+                                        <label class="small-note">Other part name</label>
+                                        <input class="control" type="text" id="customPartName" name="customPartName" placeholder="Enter part name" <%= jobLocked ? "disabled" : "" %>>
                                     </div>
                                     <div>
                                         <label class="small-note">Category</label>
-                                        <input class="control" type="text" name="requestCategory" placeholder="Example: Brakes">
+                                        <select class="select" id="customCategory" name="customCategory" <%= jobLocked ? "disabled" : "" %>>
+                                            <option value="">Choose category</option>
+                                            <% for (String category : partCategories) { %>
+                                            <option value="<%= esc(category) %>"><%= esc(category) %></option>
+                                            <% } %>
+                                        </select>
                                     </div>
                                 </div>
                                 <div style="height: 12px;"></div>
                                 <div class="split-grid">
                                     <div>
                                         <label class="small-note">Quantity needed</label>
-                                        <input class="control" type="number" min="1" name="requestQuantity" value="1" required>
+                                        <input class="control" type="number" min="1" name="requestQuantity" value="1" required <%= jobLocked ? "disabled" : "" %>>
                                     </div>
                                     <div>
                                         <label class="small-note">Reason</label>
-                                        <input class="control" type="text" name="requestReason" placeholder="Why the part is needed">
+                                        <input class="control" type="text" name="requestReason" placeholder="Why the part is needed" <%= jobLocked ? "disabled" : "" %>>
                                     </div>
                                 </div>
                                 <div style="height: 14px;"></div>
-                                <button type="submit" class="btn btn-warning"><i class="fas fa-paper-plane"></i> Request Inventory</button>
+                                <button type="submit" class="btn btn-warning" <%= jobLocked ? "disabled" : "" %>><i class="fas fa-paper-plane"></i> Request Inventory</button>
                             </form>
                             <% } else { %>
                             <div class="empty-state">Select a job order before sending an inventory request.</div>
@@ -341,9 +377,10 @@
                     </div>
 
                     <div>
-                        <section class="card panel">
+                        <section class="card panel workspace-card">
                             <div class="panel-header">
                                 <div>
+                                    <div class="workspace-section-label">Available Stock</div>
                                     <h3>Available Stock</h3>
                                     <p>Search results show current stock, price, and how much can be used on the selected job.</p>
                                 </div>
@@ -386,6 +423,9 @@
                                     <% if (selectedJob == null) { %>
                                     <div class="empty-state">Select a job order to add this item.</div>
                                     <% } else { %>
+                                    <% if (jobLocked) { %>
+                                    <div class="empty-state">This completed job cannot add more parts.</div>
+                                    <% } else { %>
                                     <form method="post" action="${pageContext.request.contextPath}/mechanic/inventory" class="inventory-action-row">
                                         <input type="hidden" name="action" value="addPart">
                                         <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
@@ -396,15 +436,17 @@
                                         <button type="submit" class="btn btn-primary" <%= stockQty <= 0 ? "disabled" : "" %>><i class="fas fa-plus"></i> Add to Job</button>
                                     </form>
                                     <% } %>
+                                    <% } %>
                                 </div>
                                 <%     }
                                    } %>
                             </div>
                         </section>
 
-                        <section class="card panel">
+                        <section class="card panel workspace-card">
                             <div class="panel-header">
                                 <div>
+                                    <div class="workspace-section-label">Alerts</div>
                                     <h3>Low Inventory Alerts</h3>
                                     <p>Items already below minimum threshold so the workshop can restock proactively.</p>
                                 </div>
@@ -432,5 +474,41 @@
                 </div>
             </main>
         </div>
+        <script>
+            (function () {
+                var partSelect = document.getElementById('requestPartId');
+                var customPartWrap = document.getElementById('customPartNameWrap');
+                var customPartInput = document.getElementById('customPartName');
+                var categorySelect = document.getElementById('customCategory');
+
+                if (!partSelect || !customPartWrap || !customPartInput || !categorySelect) {
+                    return;
+                }
+
+                function syncRequestFields() {
+                    var selectedOption = partSelect.options[partSelect.selectedIndex];
+                    var selectedValue = partSelect.value;
+                    var selectedCategory = selectedOption ? (selectedOption.getAttribute('data-category') || '') : '';
+                    var isOther = selectedValue === 'OTHER';
+                    var hasDbPart = selectedValue !== '' && !isOther;
+
+                    customPartWrap.style.display = isOther ? 'block' : 'none';
+                    customPartInput.required = isOther;
+                    customPartInput.disabled = !isOther;
+
+                    categorySelect.disabled = hasDbPart;
+                    categorySelect.required = isOther;
+
+                    if (hasDbPart) {
+                        categorySelect.value = selectedCategory;
+                    } else if (!isOther) {
+                        categorySelect.value = '';
+                    }
+                }
+
+                partSelect.addEventListener('change', syncRequestFields);
+                syncRequestFields();
+            })();
+        </script>
     </body>
 </html>

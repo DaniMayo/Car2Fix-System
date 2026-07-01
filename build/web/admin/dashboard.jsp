@@ -104,6 +104,8 @@
     if (activities == null) activities = Collections.emptyList();
 
     double trendMax = maxValue(ownerRevenueTrend);
+    String currentMonthLabel = java.time.LocalDate.now().getMonth()
+            .getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -182,12 +184,13 @@
                 <section class="cards-grid">
                     <article class="stat-card">
                         <div class="stat-icon"><i class="fas fa-sack-dollar"></i></div>
-                        <span class="stat-label">Total Revenue</span>
+                        <span class="stat-label">Revenue This Month</span>
                         <strong class="stat-value">RM <%= money(overview.get("totalRevenueThisMonth")) %></strong>
                         <div class="trend-note <%= deltaClass(overview.get("revenueDeltaPercent")) %>">
                             <i class="fas fa-arrow-trend-<%= doubleValue(overview.get("revenueDeltaPercent")) < 0 ? "down" : "up" %>"></i>
                             <%= money(overview.get("revenueDeltaPercent")) %>% vs last month
                         </div>
+                        <div class="stat-note">Paid revenue for <%= esc(currentMonthLabel) %></div>
                     </article>
                     <article class="stat-card success">
                         <div class="stat-icon"><i class="fas fa-check-double"></i></div>
@@ -313,14 +316,19 @@
                                 <div class="muted">Based on paid revenue minus parts cost in the current month.</div>
                             </article>
                             <article class="insight-card">
-                                <strong>Pending bookings</strong>
-                                <div class="stat-value" style="font-size:28px; margin:10px 0 6px;"><%= intValue(overview.get("pendingBookings")) %></div>
-                                <div class="muted">Customer requests still awaiting workshop action.</div>
+                                <strong>All-Time Paid Revenue</strong>
+                                <div class="stat-value" style="font-size:28px; margin:10px 0 6px;">RM <%= money(overview.get("totalRevenueAllTime")) %></div>
+                                <div class="muted">Total collected from all paid invoices in the system.</div>
                             </article>
                             <article class="insight-card">
                                 <strong>Active mechanics on duty</strong>
                                 <div class="stat-value" style="font-size:28px; margin:10px 0 6px;"><%= intValue(overview.get("activeMechanicsOnDuty")) %></div>
                                 <div class="muted">Mechanics scheduled today or already in progress.</div>
+                            </article>
+                            <article class="insight-card">
+                                <strong>Pending bookings</strong>
+                                <div class="stat-value" style="font-size:28px; margin:10px 0 6px;"><%= intValue(overview.get("pendingBookings")) %></div>
+                                <div class="muted">Customer requests still awaiting workshop action.</div>
                             </article>
                         </div>
                     </section>

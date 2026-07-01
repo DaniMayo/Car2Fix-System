@@ -44,6 +44,17 @@
         }
     }
 
+    int totalVehicles = vehicles.size();
+    int activeServicesCount = ongoingBookings.size();
+    int completedServicesCount = completedBookings.size();
+    int upcomingVehicleCount = 0;
+    for (Integer count : vehicleBookingCounts.values()) {
+        if (count != null && count > 0) {
+            upcomingVehicleCount++;
+        }
+    }
+    int readyVehicleCount = Math.max(0, totalVehicles - upcomingVehicleCount);
+
     // Handle redirect if data is missing
     if (vehicles == null || recentBookings == null) {
         response.sendRedirect(request.getContextPath() + "/customer/dashboard");
@@ -92,7 +103,7 @@
 
             .logo h1 {
                 font-size: 24px;
-                color: #4e54c8;
+                color: #2563eb;
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -120,7 +131,7 @@
             }
 
             .nav-link:hover, .nav-link.active {
-                background: #4e54c8;
+                background: #2563eb;
                 color: white;
             }
 
@@ -167,10 +178,125 @@
                 color: #1a1a2e;
             }
 
+            .header-copy p {
+                margin-top: 6px;
+                color: #6b7280;
+                font-size: 14px;
+            }
+
             .user-info {
                 display: flex;
                 align-items: center;
                 gap: 15px;
+            }
+
+            .overview-hero {
+                position: relative;
+                overflow: hidden;
+                background: linear-gradient(135deg, #141b2d 0%, #243254 58%, #2563eb 100%);
+                border-radius: 20px;
+                padding: 30px;
+                color: white;
+                margin-bottom: 24px;
+                box-shadow: 0 18px 42px rgba(20, 27, 45, 0.18);
+            }
+
+            .overview-hero::after {
+                content: "";
+                position: absolute;
+                inset: auto -60px -80px auto;
+                width: 220px;
+                height: 220px;
+                background: radial-gradient(circle, rgba(255,255,255,0.18), transparent 68%);
+            }
+
+            .overview-hero-content {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                justify-content: space-between;
+                gap: 24px;
+                align-items: flex-start;
+            }
+
+            .overview-hero h3 {
+                font-size: 2rem;
+                letter-spacing: -0.04em;
+                margin-bottom: 10px;
+            }
+
+            .overview-hero p {
+                max-width: 560px;
+                color: rgba(255, 255, 255, 0.78);
+                line-height: 1.7;
+                font-size: 0.96rem;
+            }
+
+            .hero-highlight {
+                min-width: 220px;
+                background: rgba(255, 255, 255, 0.08);
+                border: 1px solid rgba(255,255,255,0.14);
+                border-radius: 16px;
+                padding: 18px 18px 16px;
+                backdrop-filter: blur(8px);
+            }
+
+            .hero-highlight-label {
+                font-size: 0.78rem;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: rgba(255,255,255,0.66);
+                margin-bottom: 8px;
+            }
+
+            .hero-highlight-number {
+                font-size: 2rem;
+                font-weight: 700;
+                letter-spacing: -0.04em;
+                margin-bottom: 6px;
+            }
+
+            .hero-highlight-note {
+                font-size: 0.88rem;
+                color: rgba(255,255,255,0.76);
+                line-height: 1.6;
+            }
+
+            .stats-grid {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 16px;
+                margin-bottom: 26px;
+            }
+
+            .stat-summary {
+                background: white;
+                border-radius: 16px;
+                padding: 20px;
+                border: 1px solid #e2e8f0;
+                box-shadow: 0 8px 20px rgba(15, 23, 42, 0.05);
+            }
+
+            .stat-summary .label {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                color: #6b7280;
+                font-size: 13px;
+                margin-bottom: 12px;
+            }
+
+            .stat-summary .value {
+                font-size: 30px;
+                font-weight: 700;
+                letter-spacing: -0.04em;
+                color: #1a1a2e;
+                margin-bottom: 6px;
+            }
+
+            .stat-summary .meta {
+                color: #6b7280;
+                font-size: 13px;
             }
 
             .notification-btn {
@@ -218,10 +344,11 @@
 
             /* My Garage Section */
             .garage-section {
-                background: white;
-                border-radius: 12px;
-                padding: 25px;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                background: linear-gradient(180deg, #ffffff 0%, #f8f9ff 100%);
+                border-radius: 20px;
+                padding: 28px;
+                border: 1px solid #e2e8f0;
+                box-shadow: 0 14px 30px rgba(15, 23, 42, 0.06);
                 margin-bottom: 30px;
             }
 
@@ -229,21 +356,21 @@
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                margin-bottom: 20px;
+                margin-bottom: 24px;
             }
 
             .section-header h3 {
-                font-size: 18px;
-                font-weight: 600;
+                font-size: 22px;
+                font-weight: 700;
                 color: #1a1a2e;
             }
 
             .add-vehicle-btn {
-                background: #4e54c8;
+                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
                 color: white;
                 border: none;
-                padding: 10px 20px;
-                border-radius: 6px;
+                padding: 11px 18px;
+                border-radius: 12px;
                 cursor: pointer;
                 display: flex;
                 align-items: center;
@@ -263,41 +390,43 @@
             .vehicle-list {
                 display: flex;
                 flex-direction: column;
-                gap: 20px;
+                gap: 16px;
             }
 
             .vehicle-card {
-                border: 1px solid #e2e8f0;
-                border-radius: 10px;
-                padding: 20px;
+                border: 1px solid #dbe4f0;
+                border-radius: 18px;
+                padding: 22px;
+                background: #ffffff;
                 transition: all 0.3s;
             }
 
             .vehicle-card:hover {
-                border-color: #4e54c8;
-                box-shadow: 0 4px 12px rgba(78, 84, 200, 0.1);
+                border-color: #2563eb;
+                box-shadow: 0 10px 24px rgba(78, 84, 200, 0.12);
             }
 
             .vehicle-header {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                margin-bottom: 15px;
+                margin-bottom: 18px;
             }
 
             .vehicle-title h4 {
-                font-size: 16px;
-                font-weight: 600;
-                margin-bottom: 4px;
+                font-size: 18px;
+                font-weight: 700;
+                margin-bottom: 6px;
                 color: #1a1a2e;
             }
 
             .vehicle-subtitle {
-                color: #666;
-                font-size: 14px;
+                color: #6b7280;
+                font-size: 13px;
                 display: flex;
                 align-items: center;
                 gap: 8px;
+                flex-wrap: wrap;
             }
 
             .color-indicator {
@@ -309,14 +438,14 @@
             }
 
             .vehicle-status {
-                padding: 6px 12px;
+                padding: 7px 12px;
                 border-radius: 20px;
                 font-size: 12px;
-                font-weight: 500;
+                font-weight: 600;
                 display: flex;
                 align-items: center;
                 gap: 5px;
-                min-width: 100px;
+                min-width: 112px;
                 justify-content: center;
             }
 
@@ -350,10 +479,10 @@
 
             /* Upcoming Services */
             .upcoming-services {
-                margin: 15px 0;
-                padding: 12px;
-                background: #f8f9ff;
-                border-radius: 8px;
+                margin: 18px 0;
+                padding: 14px;
+                background: linear-gradient(180deg, #f8f9ff 0%, #eef4ff 100%);
+                border-radius: 14px;
                 border: 1px solid #e2e8f0;
             }
 
@@ -362,7 +491,7 @@
                 align-items: center;
                 gap: 8px;
                 font-size: 13px;
-                color: #4e54c8;
+                color: #2563eb;
                 font-weight: 500;
                 margin-bottom: 10px;
             }
@@ -377,9 +506,9 @@
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                padding: 8px 10px;
+                padding: 10px 12px;
                 background: white;
-                border-radius: 6px;
+                border-radius: 10px;
                 border: 1px solid #f0f0f0;
                 font-size: 12px;
             }
@@ -411,7 +540,9 @@
                 align-items: center;
                 font-size: 14px;
                 color: #666;
-                margin-top: 15px;
+                margin-top: 18px;
+                padding-top: 16px;
+                border-top: 1px solid #eef2f7;
             }
 
             .last-service {
@@ -426,13 +557,13 @@
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                padding: 10px 15px;
-                border-radius: 6px;
+                padding: 12px 16px;
+                border-radius: 12px;
                 font-size: 13px;
-                font-weight: 500;
+                font-weight: 600;
                 text-decoration: none;
                 transition: all 0.3s;
-                min-width: 120px;
+                min-width: 138px;
                 text-align: center;
                 border: none;
                 cursor: pointer;
@@ -466,7 +597,7 @@
             }
 
             .add-service-btn {
-                background: linear-gradient(135deg, #4e54c8 0%, #3a3fa0 100%);
+                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
                 color: white;
             }
 
@@ -520,7 +651,7 @@
             }
 
             .activity-item:hover {
-                border-color: #4e54c8;
+                border-color: #2563eb;
                 background: #f8f9ff;
             }
 
@@ -589,8 +720,8 @@
 
             .invoice-btn {
                 background: none;
-                border: 1px solid #4e54c8;
-                color: #4e54c8;
+                border: 1px solid #2563eb;
+                color: #2563eb;
                 padding: 6px 16px;
                 border-radius: 6px;
                 cursor: pointer;
@@ -601,7 +732,7 @@
             }
 
             .invoice-btn:hover {
-                background: #4e54c8;
+                background: #2563eb;
                 color: white;
             }
 
@@ -623,14 +754,43 @@
             }
 
             .view-history-btn:hover {
-                border-color: #4e54c8;
-                color: #4e54c8;
+                border-color: #2563eb;
+                color: #2563eb;
             }
 
             /* Empty States */
             .empty-state {
                 text-align: center;
                 padding: 40px 20px;
+            }
+
+            .garage-overview {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 12px;
+                margin-bottom: 22px;
+            }
+
+            .garage-overview-item {
+                padding: 14px 16px;
+                border-radius: 14px;
+                background: #ffffff;
+                border: 1px solid #e5e7eb;
+            }
+
+            .garage-overview-item .mini-label {
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                color: #6b7280;
+                margin-bottom: 8px;
+            }
+
+            .garage-overview-item .mini-value {
+                font-size: 24px;
+                font-weight: 700;
+                letter-spacing: -0.04em;
+                color: #1a1a2e;
             }
 
             .empty-state i {
@@ -688,6 +848,14 @@
                 .dashboard-content {
                     grid-template-columns: 1fr;
                 }
+
+                .stats-grid {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+
+                .garage-overview {
+                    grid-template-columns: 1fr;
+                }
             }
 
             @media (max-width: 768px) {
@@ -740,9 +908,23 @@
                     width: 100%;
                     justify-content: center;
                 }
+
+                .overview-hero-content,
+                .header {
+                    flex-direction: column;
+                    align-items: flex-start;
+                }
+
+                .hero-highlight {
+                    width: 100%;
+                }
             }
 
             @media (max-width: 480px) {
+                .stats-grid {
+                    grid-template-columns: 1fr;
+                }
+
                 .vehicle-header {
                     flex-direction: column;
                     align-items: flex-start;
@@ -821,7 +1003,7 @@
 
             <div class="user-profile">
                 <div style="display: flex; align-items: center; justify-content: center; gap: 15px; margin-bottom: 15px;">
-                    <i class="fas fa-user-circle" style="font-size: 40px; color: #4e54c8;"></i>
+                    <i class="fas fa-user-circle" style="font-size: 40px; color: #2563eb;"></i>
                     <div style="text-align: left;">
                         <h4 style="margin: 0; font-size: 14px;"><%= user.getFullName()%></h4>
                         <p style="margin: 0; font-size: 12px; color: #b0b3b8;">Customer</p>
@@ -830,7 +1012,7 @@
 
                 <form action="${pageContext.request.contextPath}/auth" method="post" style="margin-top: 10px;">
                     <input type="hidden" name="action" value="logout">
-                    <button type="submit" style="background: none; border: 1px solid #4e54c8; color: white;
+                    <button type="submit" style="background: none; border: 1px solid #2563eb; color: white;
                             padding: 8px 16px; border-radius: 6px; cursor: pointer; width: 100%;
                             display: flex; align-items: center; justify-content: center; gap: 8px;">
                         <i class="fas fa-sign-out-alt"></i> Logout
@@ -842,7 +1024,10 @@
         <!-- Main Content -->
         <div class="main-content">
             <div class="header">
-                <h2>My Dashboard</h2>
+                <div class="header-copy">
+                    <h2>My Dashboard</h2>
+                    <p>Track your vehicles, active services, and invoices from one place.</p>
+                </div>
                 <div class="user-info">
                     <button class="notification-btn">
                         <i class="fas fa-bell"></i>
@@ -851,16 +1036,71 @@
                 </div>
             </div>
 
+            <div class="overview-hero">
+                <div class="overview-hero-content">
+                    <div>
+                        <h3>Welcome back, <%= user.getFullName()%></h3>
+                        <p>Your garage is ready. Review service progress, plan your next appointment, and keep every invoice within easy reach.</p>
+                    </div>
+                    <div class="hero-highlight">
+                        <div class="hero-highlight-label">Active Services</div>
+                        <div class="hero-highlight-number"><%= activeServicesCount%></div>
+                        <div class="hero-highlight-note"><%= activeServicesCount == 0 ? "No ongoing services right now." : "Service activity is currently being tracked for your account." %></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-summary">
+                    <div class="label"><i class="fas fa-car"></i><span>Vehicles</span></div>
+                    <div class="value"><%= totalVehicles%></div>
+                    <div class="meta">Registered in your garage</div>
+                </div>
+                <div class="stat-summary">
+                    <div class="label"><i class="fas fa-tools"></i><span>Active Services</span></div>
+                    <div class="value"><%= activeServicesCount%></div>
+                    <div class="meta">Pending, scheduled, or in progress</div>
+                </div>
+                <div class="stat-summary">
+                    <div class="label"><i class="fas fa-calendar-check"></i><span>Upcoming Vehicles</span></div>
+                    <div class="value"><%= upcomingVehicleCount%></div>
+                    <div class="meta">Vehicles with planned appointments</div>
+                </div>
+                <div class="stat-summary">
+                    <div class="label"><i class="fas fa-history"></i><span>Completed</span></div>
+                    <div class="value"><%= completedServicesCount%></div>
+                    <div class="meta"><%= readyVehicleCount%> vehicle<%= readyVehicleCount != 1 ? "s" : "" %> ready to book</div>
+                </div>
+            </div>
+
             <div class="dashboard-content">
                 <!-- Left Column: My Garage -->
                 <div>
                     <div class="garage-section">
                         <div class="section-header">
-                            <h3>My Garage</h3>
+                            <div>
+                                <h3>My Garage</h3>
+                                <p style="margin-top: 6px; color: #6b7280; font-size: 13px;">A live view of your vehicles and their current service readiness.</p>
+                            </div>
                             <a href="${pageContext.request.contextPath}/customer/add-vehicle.jsp" class="add-vehicle-btn">
                                 <i class="fas fa-plus"></i>
                                 <span>Add Vehicle</span>
                             </a>
+                        </div>
+
+                        <div class="garage-overview">
+                            <div class="garage-overview-item">
+                                <div class="mini-label">Total Vehicles</div>
+                                <div class="mini-value"><%= totalVehicles %></div>
+                            </div>
+                            <div class="garage-overview-item">
+                                <div class="mini-label">Ready To Book</div>
+                                <div class="mini-value"><%= readyVehicleCount %></div>
+                            </div>
+                            <div class="garage-overview-item">
+                                <div class="mini-label">With Appointments</div>
+                                <div class="mini-value"><%= upcomingVehicleCount %></div>
+                            </div>
                         </div>
 
                         <div class="vehicle-list">
@@ -899,7 +1139,7 @@
                                     }
 
                                     // Get color hex
-                                    String colorHex = "#4e54c8";
+                                    String colorHex = "#2563eb";
                                     if (vehicle.getColor() != null && !vehicle.getColor().isEmpty()) {
                                         switch (vehicle.getColor()) {
                                             case "Black":
@@ -1033,7 +1273,7 @@
                                        class="book-btn first-service-btn"
                                        title="Book first service for this vehicle">
                                         <i class="fas fa-calendar-plus"></i>
-                                        Book First Service
+                                        Book Service
                                     </a>
                                     <% } %>
                                 </div>

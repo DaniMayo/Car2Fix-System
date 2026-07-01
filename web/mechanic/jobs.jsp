@@ -75,6 +75,8 @@
     String searchQuery = (String) request.getAttribute("searchQuery");
     String successMessage = (String) request.getAttribute("successMessage");
     String errorMessage = (String) request.getAttribute("errorMessage");
+    String jobDetailsModalId = selectedJob != null ? "job-details-modal" : "";
+    boolean autoOpenModal = "1".equals(request.getParameter("openModal"));
 %>
 <!DOCTYPE html>
 <html lang="en">
@@ -97,6 +99,7 @@
                     <li><a href="${pageContext.request.contextPath}/mechanic/jobs" class="nav-link active"><i class="fas fa-clipboard-list"></i><span>My Jobs</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/inventory<%= selectedJobId != null ? "?jobOrderId=" + esc(selectedJobId) : "" %>" class="nav-link"><i class="fas fa-box-open"></i><span>Inventory</span></a></li>
                     <li><a href="${pageContext.request.contextPath}/mechanic/vehicle-history<%= selectedJobId != null ? "?jobOrderId=" + esc(selectedJobId) : "" %>" class="nav-link"><i class="fas fa-clock-rotate-left"></i><span>Vehicle History</span></a></li>
+                    <li><a href="${pageContext.request.contextPath}/staff/profile" class="nav-link"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
                 </ul>
 
                 <div class="sidebar-foot">
@@ -175,8 +178,25 @@
                     </form>
                 </section>
 
-                <div class="content-grid">
-                    <section class="card panel">
+                <section class="card panel">
+                    <% if (selectedJob != null) { %>
+                    <div class="panel-header">
+                        <div>
+                            <h3>Selected Job Actions</h3>
+                            <p>You can review the selected job in a small window or jump into the detailed workflow pages.</p>
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="btn btn-secondary" data-modal-open="<%= jobDetailsModalId %>">
+                                <i class="fas fa-circle-info"></i> View Selected Job
+                            </button>
+                            <a class="btn btn-primary" href="${pageContext.request.contextPath}/mechanic/job-details?jobOrderId=<%= esc(selectedJob.get("job_order_id")) %>">
+                                <i class="fas fa-file-lines"></i> Job Workflow
+                            </a>
+                        </div>
+                    </div>
+                    <% } %>
+
+                    <section>
                         <div class="panel-header">
                             <div>
                                 <h3>Assigned Jobs</h3>
@@ -212,191 +232,113 @@
                                     <td><%= esc(job.get("service_type")) %></td>
                                     <td><span class="status-chip <%= statusClass(job.get("status")) %>"><%= esc(job.get("status")) %></span></td>
                                     <td><%= esc(text(job.get("due_datetime"), "-")) %></td>
-                                    <td><a class="view-link" href="${pageContext.request.contextPath}/mechanic/jobs?selectedJobId=<%= esc(job.get("job_order_id")) %>">Open</a></td>
+                                    <td><a class="view-link" href="${pageContext.request.contextPath}/mechanic/job-details?jobOrderId=<%= esc(job.get("job_order_id")) %>">View</a></td>
                                 </tr>
                                 <% } %>
                             </tbody>
                         </table>
                         <% } %>
                     </section>
-
-                    <aside>
-                        <% if (selectedJob == null) { %>
-                        <section class="card panel">
-                            <div class="empty-state">Select a job from the list to see its live workspace.</div>
-                        </section>
-                        <% } else { %>
-                        <section class="detail-hero" style="margin-bottom:22px;">
-                            <div class="status-chip <%= statusClass(selectedJob.get("status")) %>" style="background: rgba(255,255,255,0.16); color:#fff;"><%= esc(selectedJob.get("status")) %></div>
-                            <h3><%= esc(selectedJob.get("job_order_id")) %></h3>
-                            <p><%= esc(selectedJob.get("service_type")) %> - <%= esc(selectedJob.get("license_plate")) %> - <%= esc(selectedJob.get("customer_name")) %></p>
-                            <div class="detail-facts">
-                                <div class="fact">
-                                    <div class="fact-label">Requested</div>
-                                    <div class="fact-value"><%= esc(selectedJob.get("requested_date")) %> <%= esc(selectedJob.get("requested_time")) %></div>
-                                </div>
-                                <div class="fact">
-                                    <div class="fact-label">Clock In</div>
-                                    <div class="fact-value"><%= esc(text(selectedJob.get("start_date"), "-")) %> <%= esc(text(selectedJob.get("start_time"), "")) %></div>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section class="card panel">
-                            <div class="panel-header">
-                                <div>
-                                    <h3>Quick Actions</h3>
-                                    <p>Move the job forward or jump into the dedicated workflow pages.</p>
-                                </div>
-                            </div>
-                            <div class="button-row">
-                                <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs">
-                                    <input type="hidden" name="action" value="startJob">
-                                    <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                    <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> Start Job</button>
-                                </form>
-                                <a class="btn btn-primary" href="${pageContext.request.contextPath}/mechanic/job-details?jobOrderId=<%= esc(selectedJob.get("job_order_id")) %>"><i class="fas fa-file-lines"></i> Job Details</a>
-                                <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/inventory?jobOrderId=<%= esc(selectedJob.get("job_order_id")) %>"><i class="fas fa-box-open"></i> Inventory</a>
-                                <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/vehicle-history?jobOrderId=<%= esc(selectedJob.get("job_order_id")) %>"><i class="fas fa-clock-rotate-left"></i> Vehicle History</a>
-                            </div>
-
-                            <div style="height: 14px;"></div>
-
-                            <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs" class="inline-form">
-                                <input type="hidden" name="action" value="updateStatus">
-                                <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                <select class="select" name="status">
-                                    <option value="Assigned" <%= "Assigned".equals(selectedJob.get("status")) ? "selected" : "" %>>Assigned</option>
-                                    <option value="In Progress" <%= "In Progress".equals(selectedJob.get("status")) ? "selected" : "" %>>In Progress</option>
-                                    <option value="Awaiting Parts" <%= "Awaiting Parts".equals(selectedJob.get("status")) ? "selected" : "" %>>Awaiting Parts</option>
-                                    <option value="Quality Check" <%= "Quality Check".equals(selectedJob.get("status")) ? "selected" : "" %>>Quality Check</option>
-                                    <option value="Completed" <%= "Completed".equals(selectedJob.get("status")) ? "selected" : "" %>>Completed</option>
-                                </select>
-                                <button type="submit" class="btn btn-secondary"><i class="fas fa-arrows-rotate"></i> Update Status</button>
-                            </form>
-                        </section>
-
-                        <section class="metric-strip" style="margin-bottom:22px;">
-                            <div class="metric">
-                                <span class="label">Completion Time</span>
-                                <span class="value"><%= esc(text(selectedJob.get("completed_at"), "Not completed")) %></span>
-                            </div>
-                            <div class="metric">
-                                <span class="label">Actual Duration</span>
-                                <span class="value"><%= esc(selectedJob.get("actual_duration")) %></span>
-                            </div>
-                            <div class="metric">
-                                <span class="label">Labor Cost</span>
-                                <span class="value">RM <%= money(selectedJob.get("labor_cost")) %></span>
-                            </div>
-                        </section>
-
-                        <section class="card panel">
-                            <div class="info-grid">
-                                <div class="info-box">
-                                    <h4>Customer & Vehicle</h4>
-                                    <div class="info-list">
-                                        <div><strong>Customer:</strong> <%= esc(selectedJob.get("customer_name")) %></div>
-                                        <div><strong>Phone:</strong> <%= esc(text(selectedJob.get("phone_number"), "-")) %></div>
-                                        <div><strong>Vehicle:</strong> <%= esc(selectedJob.get("brand_model")) %> (<%= esc(selectedJob.get("license_plate")) %>)</div>
-                                        <div><strong>Year:</strong> <%= esc(text(selectedJob.get("year_manufactured"), "-")) %></div>
-                                        <div><strong>Color:</strong> <%= esc(text(selectedJob.get("color"), "-")) %></div>
-                                    </div>
-                                </div>
-                                <div class="info-box">
-                                    <h4>Notes</h4>
-                                    <div class="info-list">
-                                        <div><strong>Customer Notes:</strong> <%= esc(text(selectedJob.get("customer_notes"), "No customer notes.")) %></div>
-                                        <div><strong>Front Desk Notes:</strong> <%= esc(text(selectedJob.get("staff_notes"), "No staff notes.")) %></div>
-                                        <div><strong>Service Notes:</strong> <%= esc(text(selectedJob.get("service_notes"), "No mechanic notes yet.")) %></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-
-                        <section class="card panel">
-                            <div class="panel-header">
-                                <div>
-                                    <h3>Front Desk Conversation</h3>
-                                    <p>Structured job messages and issue updates for this work order.</p>
-                                </div>
-                            </div>
-                            <div class="history-list">
-                                <% if (jobMessages.isEmpty()) { %>
-                                <div class="empty-state">No job messages recorded yet.</div>
-                                <% } else {
-                                       for (Map<String, Object> message : jobMessages) { %>
-                                <div class="history-item">
-                                    <strong><%= esc(message.get("message_type")) %></strong>
-                                    <div class="subtle"><%= esc(text(message.get("sender_name"), "Unknown")) %> - <%= esc(text(message.get("sender_role"), "User")) %> - <%= esc(message.get("created_at")) %></div>
-                                    <div style="margin-top:8px;"><%= esc(message.get("message_text")) %></div>
-                                </div>
-                                <%     }
-                                   } %>
-                            </div>
-                        </section>
-
-                        <section class="card panel">
-                            <div class="panel-header">
-                                <div>
-                                    <h3>Service Notes & Time Tracking</h3>
-                                    <p>Record findings, labor, and completion context for this job.</p>
-                                </div>
-                            </div>
-                            <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs">
-                                <input type="hidden" name="action" value="saveNotes">
-                                <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                <div class="split-grid">
-                                    <div>
-                                        <label class="small-note">Mechanic observations / service notes</label>
-                                        <textarea class="textarea" name="serviceNotes" placeholder="Record findings, work completed, and anything the front desk should know."><%= esc(text(selectedJob.get("service_notes"), "")) %></textarea>
-                                    </div>
-                                    <div>
-                                        <label class="small-note">Labor cost (RM)</label>
-                                        <input class="control" type="number" step="0.01" min="0" name="laborCost" value="<%= esc(text(selectedJob.get("labor_cost"), "")) %>" placeholder="0.00">
-                                        <div style="height: 12px;"></div>
-                                        <label class="small-note">Clock-in time</label>
-                                        <input class="control" type="text" value="<%= esc(text(selectedJob.get("start_date"), "-")) %> <%= esc(text(selectedJob.get("start_time"), "")) %>" disabled>
-                                        <div style="height: 12px;"></div>
-                                        <label class="small-note">Clock-out time</label>
-                                        <input class="control" type="text" value="<%= esc(text(selectedJob.get("completed_at"), "Not completed")) %>" disabled>
-                                    </div>
-                                </div>
-                                <div style="height: 14px;"></div>
-                                <button type="submit" class="btn btn-primary"><i class="fas fa-floppy-disk"></i> Add Service Notes</button>
-                            </form>
-                        </section>
-
-                        <section class="card panel">
-                            <div class="panel-header">
-                                <div>
-                                    <h3>Report Issue / Quick Note</h3>
-                                    <p>Send workshop updates back to the front desk using the shared notes thread.</p>
-                                </div>
-                            </div>
-                            <div class="split-grid">
-                                <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs">
-                                    <input type="hidden" name="action" value="reportIssue">
-                                    <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                    <label class="small-note">Report issue</label>
-                                    <textarea class="textarea" name="issueNote" placeholder="Example: Additional leak found, approval required before proceeding."></textarea>
-                                    <div style="height: 12px;"></div>
-                                    <button type="submit" class="btn btn-danger"><i class="fas fa-bug"></i> Report Issue</button>
-                                </form>
-                                <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs">
-                                    <input type="hidden" name="action" value="quickNote">
-                                    <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
-                                    <label class="small-note">Quick note to front desk</label>
-                                    <textarea class="textarea" name="frontDeskNote" placeholder="Example: Customer may need tyre replacement quote after inspection."></textarea>
-                                    <div style="height: 12px;"></div>
-                                    <button type="submit" class="btn btn-secondary"><i class="fas fa-paper-plane"></i> Send Note</button>
-                                </form>
-                            </div>
-                        </section>
-                        <% } %>
-                    </aside>
-                </div>
+                </section>
             </main>
         </div>
+        <% if (selectedJob != null) { %>
+        <div class="modal-backdrop<%= autoOpenModal ? " is-open" : "" %>" id="<%= jobDetailsModalId %>" aria-hidden="<%= autoOpenModal ? "false" : "true" %>">
+            <div class="modal-card modal-sm" role="dialog" aria-modal="true" aria-labelledby="job-details-title">
+                <div class="modal-header">
+                    <div>
+                        <h3 id="job-details-title">Selected Job</h3>
+                        <p><%= esc(selectedJob.get("job_order_id")) %> &bull; <%= esc(selectedJob.get("service_type")) %></p>
+                    </div>
+                    <button type="button" class="modal-close" data-modal-close="<%= jobDetailsModalId %>" aria-label="Close">
+                        <i class="fas fa-xmark"></i>
+                    </button>
+                </div>
+
+                <div class="modal-section modal-summary">
+                    <div class="focus-top">
+                        <div>
+                            <div class="job-code"><%= esc(selectedJob.get("job_order_id")) %></div>
+                            <div class="subtle"><%= esc(selectedJob.get("service_type")) %> &bull; <%= esc(selectedJob.get("license_plate")) %></div>
+                        </div>
+                        <span class="status-chip <%= statusClass(selectedJob.get("status")) %>"><%= esc(selectedJob.get("status")) %></span>
+                    </div>
+                </div>
+
+                <div class="modal-detail-list modal-section">
+                    <div><strong>Customer:</strong> <span><%= esc(selectedJob.get("customer_name")) %></span></div>
+                    <div><strong>Phone:</strong> <span><%= esc(text(selectedJob.get("phone_number"), "-")) %></span></div>
+                    <div><strong>Vehicle:</strong> <span><%= esc(selectedJob.get("brand_model")) %> (<%= esc(selectedJob.get("license_plate")) %>)</span></div>
+                    <div><strong>Year:</strong> <span><%= esc(text(selectedJob.get("year_manufactured"), "-")) %></span></div>
+                    <div><strong>Color:</strong> <span><%= esc(text(selectedJob.get("color"), "-")) %></span></div>
+                    <div><strong>Requested:</strong> <span><%= esc(selectedJob.get("requested_date")) %> <%= esc(selectedJob.get("requested_time")) %></span></div>
+                    <div><strong>Clock In:</strong> <span><%= esc(text(selectedJob.get("start_date"), "-")) %> <%= esc(text(selectedJob.get("start_time"), "")) %></span></div>
+                    <div><strong>Actual Duration:</strong> <span><%= esc(text(selectedJob.get("actual_duration"), "-")) %></span></div>
+                    <div><strong>Labor Cost:</strong> <span>RM <%= money(selectedJob.get("labor_cost")) %></span></div>
+                    <div><strong>Customer Notes:</strong> <span><%= esc(text(selectedJob.get("customer_notes"), "No customer notes.")) %></span></div>
+                    <div><strong>Front Desk Notes:</strong> <span><%= esc(text(selectedJob.get("staff_notes"), "No staff notes.")) %></span></div>
+                    <div><strong>Service Notes:</strong> <span><%= esc(text(selectedJob.get("service_notes"), "No mechanic notes yet.")) %></span></div>
+                </div>
+
+                <div class="modal-actions modal-section">
+                    <form method="post" action="${pageContext.request.contextPath}/mechanic/jobs">
+                        <input type="hidden" name="action" value="startJob">
+                        <input type="hidden" name="jobOrderId" value="<%= esc(selectedJob.get("job_order_id")) %>">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> Start Job</button>
+                    </form>
+                    <a class="btn btn-secondary" href="${pageContext.request.contextPath}/mechanic/job-details?jobOrderId=<%= esc(selectedJob.get("job_order_id")) %>">
+                        <i class="fas fa-file-lines"></i> Open Workflow
+                    </a>
+                </div>
+            </div>
+        </div>
+        <% } %>
+        <script>
+            (function () {
+                var openButtons = document.querySelectorAll("[data-modal-open]");
+                var closeButtons = document.querySelectorAll("[data-modal-close]");
+
+                function setModalState(id, isOpen) {
+                    if (!id) return;
+                    var modal = document.getElementById(id);
+                    if (!modal) return;
+                    modal.classList.toggle("is-open", isOpen);
+                    modal.setAttribute("aria-hidden", isOpen ? "false" : "true");
+                    document.body.classList.toggle("modal-open", isOpen);
+                }
+
+                openButtons.forEach(function (button) {
+                    button.addEventListener("click", function () {
+                        setModalState(button.getAttribute("data-modal-open"), true);
+                    });
+                });
+
+                closeButtons.forEach(function (button) {
+                    button.addEventListener("click", function () {
+                        setModalState(button.getAttribute("data-modal-close"), false);
+                    });
+                });
+
+                document.querySelectorAll(".modal-backdrop").forEach(function (modal) {
+                    modal.addEventListener("click", function (event) {
+                        if (event.target === modal) {
+                            setModalState(modal.id, false);
+                        }
+                    });
+                });
+
+                document.addEventListener("keydown", function (event) {
+                    if (event.key === "Escape") {
+                        document.querySelectorAll(".modal-backdrop.is-open").forEach(function (modal) {
+                            setModalState(modal.id, false);
+                        });
+                    }
+                });
+
+                <% if (selectedJob != null && autoOpenModal) { %>
+                document.body.classList.add("modal-open");
+                <% } %>
+            })();
+        </script>
     </body>
 </html>

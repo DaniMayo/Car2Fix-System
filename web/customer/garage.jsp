@@ -77,7 +77,7 @@
 
             .logo h1 {
                 font-size: 24px;
-                color: #4e54c8;
+                color: #2563eb;
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -105,7 +105,7 @@
             }
 
             .nav-link:hover, .nav-link.active {
-                background: #4e54c8;
+                background: #2563eb;
                 color: white;
             }
 
@@ -210,7 +210,7 @@
             }
 
             .add-vehicle-btn {
-                background: #4e54c8;
+                background: #2563eb;
                 color: white;
                 border: none;
                 padding: 12px 24px;
@@ -226,8 +226,8 @@
             }
 
             .add-vehicle-btn:hover {
-                background: #3a3fa0;
-                box-shadow: 0 4px 12px rgba(78, 84, 200, 0.2);
+                background: #1d4ed8;
+                box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
             }
 
             /* Garage Content */
@@ -237,45 +237,59 @@
             }
 
             .garage-header {
-                background: white;
-                border-radius: 12px;
+                position: relative;
+                overflow: hidden;
+                background: linear-gradient(135deg, #141b2d 0%, #243254 58%, #2563eb 100%);
+                border-radius: 20px;
                 padding: 30px;
                 margin-bottom: 30px;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                box-shadow: 0 18px 42px rgba(20, 27, 45, 0.18);
+                color: white;
+            }
+
+            .garage-header::after {
+                content: "";
+                position: absolute;
+                inset: auto -60px -90px auto;
+                width: 240px;
+                height: 240px;
+                background: radial-gradient(circle, rgba(255,255,255,0.18), transparent 68%);
             }
 
             .garage-stats {
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
                 gap: 20px;
-                margin-top: 20px;
+                margin-top: 22px;
             }
 
             .stat-card {
-                background: #f8f9ff;
+                background: rgba(255,255,255,0.1);
                 padding: 20px;
-                border-radius: 8px;
-                text-align: center;
+                border-radius: 14px;
+                text-align: left;
+                border: 1px solid rgba(255,255,255,0.12);
+                backdrop-filter: blur(8px);
             }
 
             .stat-card h4 {
-                color: #4e54c8;
+                color: white;
                 font-size: 32px;
-                margin-bottom: 5px;
+                margin-bottom: 8px;
             }
 
             .stat-card p {
-                color: #666;
+                color: rgba(255,255,255,0.78);
                 font-size: 14px;
             }
 
             .stat-deleted {
-                background: #fff3cd;
-                color: #856404;
+                background: rgba(255, 243, 205, 0.16);
+                color: #fff6d5;
             }
 
             .stat-deleted h4 {
-                color: #856404;
+                color: #fff6d5;
             }
 
             /* Message Styles */
@@ -307,9 +321,10 @@
 
             .vehicle-card {
                 background: white;
-                border-radius: 12px;
+                border-radius: 18px;
                 overflow: hidden;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+                border: 1px solid #dbe4f0;
+                box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
                 transition: all 0.3s;
                 display: flex;
                 flex-direction: column;
@@ -318,12 +333,13 @@
 
             .vehicle-card:hover {
                 transform: translateY(-5px);
-                box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+                box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+                border-color: #2563eb;
             }
 
             .vehicle-image {
                 height: 180px;
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -351,7 +367,7 @@
             }
 
             .vehicle-content {
-                padding: 20px;
+                padding: 22px;
                 display: flex;
                 flex-direction: column;
                 flex: 1 1 auto;
@@ -371,8 +387,8 @@
             }
 
             .vehicle-subtitle {
-                color: #666;
-                font-size: 14px;
+                color: #6b7280;
+                font-size: 13px;
             }
 
             .color-indicator {
@@ -420,14 +436,15 @@
                 flex-direction: column;
                 gap: 10px;
                 margin-bottom: 20px;
+                padding-top: 10px;
             }
 
             .detail-item {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                padding: 8px 0;
-                border-bottom: 1px solid #f0f0f0;
+                padding: 10px 0;
+                border-bottom: 1px solid #eef2f7;
             }
 
             .detail-label {
@@ -566,8 +583,8 @@
 
             .btn-toggle {
                 background: none;
-                border: 1px solid #4e54c8;
-                color: #4e54c8;
+                border: 1px solid #2563eb;
+                color: #2563eb;
                 padding: 8px 16px;
                 border-radius: 6px;
                 cursor: pointer;
@@ -795,7 +812,7 @@
 
             <div class="user-profile">
                 <div style="display: flex; align-items: center; justify-content: center; gap: 15px; margin-bottom: 15px;">
-                    <i class="fas fa-user-circle" style="font-size: 40px; color: #4e54c8;"></i>
+                    <i class="fas fa-user-circle" style="font-size: 40px; color: #2563eb;"></i>
                     <div style="text-align: left;">
                         <h4 style="margin: 0; font-size: 14px;"><%= user.getFullName()%></h4>
                         <p style="margin: 0; font-size: 12px; color: #b0b3b8;">Customer</p>
@@ -804,7 +821,7 @@
 
                 <form action="${pageContext.request.contextPath}/auth" method="post" style="margin-top: 10px;">
                     <input type="hidden" name="action" value="logout">
-                    <button type="submit" style="background: none; border: 1px solid #4e54c8; color: white;
+                    <button type="submit" style="background: none; border: 1px solid #2563eb; color: white;
                             padding: 8px 16px; border-radius: 6px; cursor: pointer; width: 100%;
                             display: flex; align-items: center; justify-content: center; gap: 8px;">
                         <i class="fas fa-sign-out-alt"></i> Logout
@@ -812,15 +829,6 @@
                 </form>
             </div>
         </div>
-
-        <form action="${pageContext.request.contextPath}/auth" method="post" style="margin-top: 10px;">
-            <input type="hidden" name="action" value="logout">
-            <button type="submit" style="background: none; border: 1px solid #4e54c8; color: white;
-                    padding: 8px 16px; border-radius: 6px; cursor: pointer; width: 100%;
-                    display: flex; align-items: center; justify-content: center; gap: 8px;">
-                <i class="fas fa-sign-out-alt"></i> Logout
-            </button>
-        </form>
     </div>
 </div>
 
@@ -848,8 +856,8 @@
         <% }%>
 
         <div class="garage-header">
-            <h3>Vehicle Collection</h3>
-            <p>Manage all your registered vehicles in one place</p>
+            <h3 style="font-size: 2rem; letter-spacing: -0.04em; margin-bottom: 10px;">Vehicle Collection</h3>
+            <p style="max-width: 560px; color: rgba(255,255,255,0.78); line-height: 1.7;">Manage all your registered vehicles in one place and keep your garage information up to date.</p>
 
             <div class="garage-stats">
                 <div class="stat-card">
@@ -929,7 +937,7 @@
                                 colorHex = "#f5f5dc";
                                 break;
                             default:
-                                colorHex = "#4e54c8";
+                                colorHex = "#2563eb";
                         }
                     } else {
                         colorHex = "#f8f9fa";
@@ -1057,7 +1065,7 @@
                                         colorHex = "#f5f5dc";
                                         break;
                                     default:
-                                        colorHex = "#4e54c8";
+                                        colorHex = "#2563eb";
                                 }
                             }
                     %>

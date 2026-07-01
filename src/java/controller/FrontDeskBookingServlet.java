@@ -98,8 +98,6 @@ public class FrontDeskBookingServlet extends HttpServlet {
     private void handleSave(HttpServletRequest request, String bookingId) {
         String requestedDate = request.getParameter("requestedDate");
         String requestedTime = request.getParameter("requestedTime");
-        String serviceTypeId = request.getParameter("serviceTypeId");
-        String serviceType = request.getParameter("serviceType");
         String status = request.getParameter("status");
 
         if (requestedDate == null || requestedDate.trim().isEmpty()
@@ -107,15 +105,10 @@ public class FrontDeskBookingServlet extends HttpServlet {
             return;
         }
 
-        Integer parsedServiceTypeId = null;
-        if (serviceTypeId != null && !serviceTypeId.trim().isEmpty()) {
-            parsedServiceTypeId = Integer.parseInt(serviceTypeId);
-        }
-
         bookingDAO.saveFrontDeskBooking(
                 bookingId,
-                parsedServiceTypeId,
-                serviceType,
+                null,
+                null,
                 Date.valueOf(requestedDate),
                 Time.valueOf(requestedTime + ":00"),
                 request.getParameter("notes"),

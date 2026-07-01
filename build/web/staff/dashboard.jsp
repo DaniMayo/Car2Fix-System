@@ -132,6 +132,12 @@
                         <span>Payments</span>
                     </a>
                 </li>
+                <li>
+                    <a href="${pageContext.request.contextPath}/staff/profile">
+                        <i class="fas fa-user-gear"></i>
+                        <span>Manage Profile</span>
+                    </a>
+                </li>
             </ul>
 
             <%@ include file="includes/sidebar-footer.jspf" %>
@@ -380,6 +386,7 @@
                             <th>Customer</th>
                             <th>Service</th>
                             <th>Mechanic</th>
+                            <th>Updates</th>
                             <th>Started</th>
                             <th>Labor Cost</th>
                             <th>Status</th>
@@ -394,18 +401,37 @@
                                     + "u.full_name as customer_name, u.phone_number, "
                                     + "v.license_plate, v.brand_model, "
                                     + "COALESCE(st.service_name, b.service_type) as service_name, "
-                                    + "m.full_name as mechanic_name, m.user_id as mechanic_id "
+                                    + "m.full_name as mechanic_name, m.user_id as mechanic_id, "
+                                    + "COALESCE(msg.message_count, 0) as message_count, "
+                                    + "COALESCE(msg.issue_count, 0) as issue_count, "
+                                    + "COALESCE(req.request_count, 0) as request_count, "
+                                    + "COALESCE(req.pending_request_count, 0) as pending_request_count "
                                     + "FROM job_orders j "
                                     + "JOIN bookings b ON j.booking_id = b.booking_id "
                                     + "JOIN vehicles v ON b.vehicle_id = v.vehicle_id "
                                     + "JOIN users u ON v.user_id = u.user_id "
                                     + "LEFT JOIN service_types st ON b.service_type_id = st.service_id "
                                     + "LEFT JOIN users m ON j.mechanic_id = m.user_id "
-                                    + "WHERE j.status IN ('Assigned', 'Pending', 'In Progress') "
+                                    + "LEFT JOIN ( "
+                                    + "    SELECT job_order_id, COUNT(*) as message_count, "
+                                    + "           SUM(CASE WHEN UPPER(COALESCE(message_type, '')) = 'ISSUE' THEN 1 ELSE 0 END) as issue_count "
+                                    + "    FROM job_order_messages "
+                                    + "    GROUP BY job_order_id "
+                                    + ") msg ON msg.job_order_id = j.job_order_id "
+                                    + "LEFT JOIN ( "
+                                    + "    SELECT job_order_id, COUNT(*) as request_count, "
+                                    + "           SUM(CASE WHEN UPPER(COALESCE(status, 'PENDING')) IN ('PENDING', 'OPEN', 'REQUESTED') THEN 1 ELSE 0 END) as pending_request_count "
+                                    + "    FROM part_requests "
+                                    + "    GROUP BY job_order_id "
+                                    + ") req ON req.job_order_id = j.job_order_id "
+                                    + "WHERE j.status IN ('Assigned', 'Pending', 'In Progress', 'Awaiting Parts', 'Quality Check') "
                                     + "ORDER BY "
                                     + "CASE j.status "
                                     + "  WHEN 'In Progress' THEN 1 "
                                     + "  WHEN 'Pending' THEN 2 "
+                                    + "  WHEN 'Awaiting Parts' THEN 3 "
+                                    + "  WHEN 'Assigned' THEN 4 "
+                                    + "  WHEN 'Quality Check' THEN 5 "
                                     + "END, "
                                     + "j.start_date DESC, j.start_time DESC LIMIT 10";
 
@@ -426,10 +452,21 @@
                                     Time startTime = rs.getTime("start_time");
                                     BigDecimal laborCost = rs.getBigDecimal("labor_cost");
                                     String serviceNotes = rs.getString("service_notes");
+                                    int messageCount = rs.getInt("message_count");
+                                    int issueCount = rs.getInt("issue_count");
+                                    int requestCount = rs.getInt("request_count");
+                                    int pendingRequestCount = rs.getInt("pending_request_count");
 
                                     // Determine badge class and status text
-                                    String badgeClass = "Pending".equals(jobStatus) ? "badge-warning" : "badge-info";
-                                    String statusText = "Pending".equals(jobStatus) ? "Pending" : "In Progress";
+                                    String badgeClass = "badge-info";
+                                    String statusText = jobStatus != null ? jobStatus : "Assigned";
+                                    if ("Pending".equals(jobStatus) || "Assigned".equals(jobStatus)) {
+                                        badgeClass = "badge-warning";
+                                    } else if ("Awaiting Parts".equals(jobStatus)) {
+                                        badgeClass = "badge-warning";
+                                    } else if ("Quality Check".equals(jobStatus)) {
+                                        badgeClass = "badge-secondary";
+                                    }
 
                                     // Format start time
                                     String startedStr = "-";
@@ -458,19 +495,36 @@
                                 <small><%= rs.getString("license_plate")%></small>
                             </td>
                             <td><%= mechanicDisplay%></td>
+                            <td>
+                                <% if (issueCount > 0) { %>
+                                    <span class="badge badge-danger"><%= issueCount%> issue<%= issueCount == 1 ? "" : "s"%></span><br>
+                                <% } %>
+                                <% if (pendingRequestCount > 0) { %>
+                                    <span class="badge badge-warning"><%= pendingRequestCount%> part request<%= pendingRequestCount == 1 ? "" : "s"%></span><br>
+                                <% } %>
+                                <% if (issueCount == 0 && pendingRequestCount == 0 && messageCount > 0) { %>
+                                    <span class="badge badge-info"><%= messageCount%> note<%= messageCount == 1 ? "" : "s"%></span><br>
+                                <% } %>
+                                <% if (messageCount == 0 && requestCount == 0) { %>
+                                    <span class="text-muted">No updates</span>
+                                <% } %>
+                                <% if (serviceNotes != null && !serviceNotes.trim().isEmpty()) { %>
+                                    <small>Service notes saved</small>
+                                <% } %>
+                            </td>
                             <td><%= startedStr%></td>
                             <td><strong><%= laborCostStr%></strong></td>
                             <td><span class="badge <%= badgeClass%>"><%= statusText%></span></td>
                             <td>
                                 <div class="action-group">
-                                    <% if ("Pending".equals(jobStatus)) {%>
+                                    <% if ("Pending".equals(jobStatus) || "Assigned".equals(jobStatus)) {%>
                                     <button class="btn btn-primary btn-sm" onclick="assignMechanic('<%= jobOrderId%>')" title="Assign Mechanic">
                                         <i class="fas fa-user-plus"></i>
                                     </button>
                                     <button class="btn btn-success btn-sm" onclick="startJob('<%= jobOrderId%>')" title="Start Job">
                                         <i class="fas fa-play"></i>
                                     </button>
-                                    <% } else if ("In Progress".equals(jobStatus)) {%>
+                                    <% } else if ("In Progress".equals(jobStatus) || "Awaiting Parts".equals(jobStatus) || "Quality Check".equals(jobStatus)) {%>
                                     <button class="btn btn-success btn-sm" onclick="completeJob('<%= jobOrderId%>')" title="Complete Job">
                                         <i class="fas fa-check-circle"></i> Complete
                                     </button>
@@ -490,7 +544,7 @@
                             if (!hasActiveJobs) {
                         %>
                         <tr>
-                            <td colspan="9" class="text-center">No active job orders</td>
+                            <td colspan="10" class="text-center">No active job orders</td>
                         </tr>
                         <%
                             }
@@ -500,7 +554,7 @@
                             e.printStackTrace();
                         %>
                         <tr>
-                            <td colspan="9" class="text-center text-danger">Error loading job orders: <%= e.getMessage()%></td>
+                            <td colspan="10" class="text-center text-danger">Error loading job orders: <%= e.getMessage()%></td>
                         </tr>
                         <%
                             }

@@ -7,11 +7,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Time;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import util.DBConnection;
 
 public class JobOrderDAO {
 
-    private static final String DEFAULT_NEW_JOB_STATUS = "Assigned";
+    private static final String DEFAULT_NEW_JOB_STATUS = "Unassigned";
 
     public boolean createJobOrderFromBooking(String bookingId) {
         try (Connection conn = DBConnection.getConnection()) {
@@ -51,7 +55,7 @@ public class JobOrderDAO {
 
         if ("Confirmed".equals(normalizedStatus)) {
             String jobId = existingJobId != null ? existingJobId : ensureJobOrderForBooking(conn, bookingId);
-            if (currentJobStatus == null || "Pending".equals(currentJobStatus)) {
+            if (currentJobStatus == null || "Pending".equals(currentJobStatus) || "Unassigned".equals(currentJobStatus)) {
                 updateJobOrderStatus(conn, jobId, DEFAULT_NEW_JOB_STATUS, scheduledDate, scheduledTime);
             }
             return true;
@@ -106,16 +110,47 @@ public class JobOrderDAO {
     }
 
     public boolean startJob(String jobOrderId) {
-        String sql = "UPDATE job_orders SET status = 'In Progress', "
-                + "start_date = COALESCE(start_date, CURDATE()), "
-                + "start_time = COALESCE(start_time, CURTIME()) "
-                + "WHERE job_order_id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, jobOrderId);
-            return ps.executeUpdate() > 0;
+        Connection conn = null;
+        try {
+            conn = DBConnection.getConnection();
+            conn.setAutoCommit(false);
+
+            String sql = "UPDATE job_orders SET status = 'In Progress', "
+                    + "start_date = COALESCE(start_date, CURDATE()), "
+                    + "start_time = COALESCE(start_time, CURTIME()) "
+                    + "WHERE job_order_id = ?";
+            int rowsUpdated;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, jobOrderId);
+                rowsUpdated = ps.executeUpdate();
+            }
+
+            if (rowsUpdated <= 0) {
+                conn.rollback();
+                return false;
+            }
+
+            syncBookingStatus(conn, jobOrderId, "In Progress");
+            conn.commit();
+            return true;
         } catch (SQLException e) {
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
             e.printStackTrace();
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
         }
         return false;
     }
@@ -140,17 +175,34 @@ public class JobOrderDAO {
             conn = DBConnection.getConnection();
             conn.setAutoCommit(false);
 
-            String sql = "UPDATE job_orders SET mechanic_id = ?, status = ?, start_date = ?, start_time = ?, "
-                    + "labor_cost = ?, service_notes = ? WHERE job_order_id = ?";
-            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            Date effectiveStartDate = startDate;
+            Time effectiveStartTime = startTime;
+            if (("In Progress".equals(status) || "Completed".equals(status))
+                    && (effectiveStartDate == null || effectiveStartTime == null)) {
+                java.util.Date now = new java.util.Date();
+                if (effectiveStartDate == null) {
+                    effectiveStartDate = new Date(now.getTime());
+                }
+                if (effectiveStartTime == null) {
+                    effectiveStartTime = new Time(now.getTime());
+                }
+            }
+
+            StringBuilder sql = new StringBuilder("UPDATE job_orders SET mechanic_id = ?, status = ?, start_date = ?, start_time = ?, "
+                    + "labor_cost = ?, service_notes = ?");
+            if ("Completed".equals(status)) {
+                sql.append(", completed_at = COALESCE(completed_at, NOW())");
+            }
+            sql.append(" WHERE job_order_id = ?");
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
                 if (mechanicId != null) {
                     ps.setInt(1, mechanicId);
                 } else {
                     ps.setNull(1, java.sql.Types.INTEGER);
                 }
                 ps.setString(2, status);
-                ps.setDate(3, startDate);
-                ps.setTime(4, startTime);
+                ps.setDate(3, effectiveStartDate);
+                ps.setTime(4, effectiveStartTime);
                 ps.setBigDecimal(5, laborCost);
                 ps.setString(6, serviceNotes);
                 ps.setString(7, jobOrderId);
@@ -498,11 +550,168 @@ public class JobOrderDAO {
         return false;
     }
 
+    public Map<String, List<Map<String, Object>>> getJobMessagesByJobIds(List<String> jobOrderIds) {
+        Map<String, List<Map<String, Object>>> messagesByJob = initializeGroupedMap(jobOrderIds);
+        if (jobOrderIds == null || jobOrderIds.isEmpty()) {
+            return messagesByJob;
+        }
+
+        String sql = "SELECT m.job_order_id, m.message_id, m.message_type, m.message_text, m.created_at, "
+                + "u.user_id AS sender_user_id, u.full_name AS sender_name, r.role_name AS sender_role "
+                + "FROM job_order_messages m "
+                + "JOIN users u ON u.user_id = m.sender_user_id "
+                + "LEFT JOIN roles r ON r.role_id = u.role_id "
+                + "WHERE m.job_order_id IN (" + buildPlaceholders(jobOrderIds.size()) + ") "
+                + "ORDER BY m.job_order_id ASC, m.created_at DESC, m.message_id DESC";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            bindJobOrderIds(ps, jobOrderIds);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String jobOrderId = rs.getString("job_order_id");
+                    List<Map<String, Object>> rows = messagesByJob.get(jobOrderId);
+                    if (rows == null) {
+                        rows = new ArrayList<>();
+                        messagesByJob.put(jobOrderId, rows);
+                    }
+
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("message_id", rs.getInt("message_id"));
+                    row.put("message_type", rs.getString("message_type"));
+                    row.put("message_text", rs.getString("message_text"));
+                    row.put("created_at", rs.getTimestamp("created_at"));
+                    row.put("sender_user_id", rs.getInt("sender_user_id"));
+                    row.put("sender_name", rs.getString("sender_name"));
+                    row.put("sender_role", rs.getString("sender_role"));
+                    rows.add(row);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return messagesByJob;
+    }
+
+    public Map<String, List<Map<String, Object>>> getPartRequestsByJobIds(List<String> jobOrderIds) {
+        Map<String, List<Map<String, Object>>> requestsByJob = initializeGroupedMap(jobOrderIds);
+        if (jobOrderIds == null || jobOrderIds.isEmpty()) {
+            return requestsByJob;
+        }
+
+        String sql = "SELECT pr.job_order_id, pr.request_id, pr.part_name, pr.category, pr.quantity_requested, pr.request_reason, "
+                + "pr.status, pr.requested_at, pr.reviewed_at, pr.review_notes, "
+                + "requester.full_name AS requested_by_name, reviewer.full_name AS reviewed_by_name "
+                + "FROM part_requests pr "
+                + "JOIN users requester ON requester.user_id = pr.requested_by "
+                + "LEFT JOIN users reviewer ON reviewer.user_id = pr.reviewed_by "
+                + "WHERE pr.job_order_id IN (" + buildPlaceholders(jobOrderIds.size()) + ") "
+                + "ORDER BY pr.job_order_id ASC, pr.requested_at DESC, pr.request_id DESC";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            bindJobOrderIds(ps, jobOrderIds);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String jobOrderId = rs.getString("job_order_id");
+                    List<Map<String, Object>> rows = requestsByJob.get(jobOrderId);
+                    if (rows == null) {
+                        rows = new ArrayList<>();
+                        requestsByJob.put(jobOrderId, rows);
+                    }
+
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("request_id", rs.getInt("request_id"));
+                    row.put("part_name", rs.getString("part_name"));
+                    row.put("category", rs.getString("category"));
+                    row.put("quantity_requested", rs.getInt("quantity_requested"));
+                    row.put("request_reason", rs.getString("request_reason"));
+                    row.put("status", rs.getString("status"));
+                    row.put("requested_at", rs.getTimestamp("requested_at"));
+                    row.put("reviewed_at", rs.getTimestamp("reviewed_at"));
+                    row.put("review_notes", rs.getString("review_notes"));
+                    row.put("requested_by_name", rs.getString("requested_by_name"));
+                    row.put("reviewed_by_name", rs.getString("reviewed_by_name"));
+                    rows.add(row);
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return requestsByJob;
+    }
+
+    public Map<String, Map<String, Integer>> getCommunicationCountsByJobIds(List<String> jobOrderIds) {
+        Map<String, Map<String, Integer>> countsByJob = new LinkedHashMap<>();
+        if (jobOrderIds == null || jobOrderIds.isEmpty()) {
+            return countsByJob;
+        }
+
+        for (String jobOrderId : jobOrderIds) {
+            countsByJob.put(jobOrderId, createEmptyCommunicationCounts());
+        }
+
+        String messageSql = "SELECT m.job_order_id, "
+                + "COUNT(*) AS total_messages, "
+                + "SUM(CASE WHEN UPPER(COALESCE(m.message_type, '')) = 'ISSUE' THEN 1 ELSE 0 END) AS issue_messages "
+                + "FROM job_order_messages m "
+                + "WHERE m.job_order_id IN (" + buildPlaceholders(jobOrderIds.size()) + ") "
+                + "GROUP BY m.job_order_id";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(messageSql)) {
+            bindJobOrderIds(ps, jobOrderIds);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Integer> row = countsByJob.get(rs.getString("job_order_id"));
+                    if (row == null) {
+                        row = createEmptyCommunicationCounts();
+                        countsByJob.put(rs.getString("job_order_id"), row);
+                    }
+                    row.put("messageCount", rs.getInt("total_messages"));
+                    row.put("issueCount", rs.getInt("issue_messages"));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        String requestSql = "SELECT pr.job_order_id, "
+                + "COUNT(*) AS total_requests, "
+                + "SUM(CASE WHEN UPPER(COALESCE(pr.status, 'PENDING')) IN ('PENDING', 'OPEN', 'REQUESTED') THEN 1 ELSE 0 END) AS pending_requests "
+                + "FROM part_requests pr "
+                + "WHERE pr.job_order_id IN (" + buildPlaceholders(jobOrderIds.size()) + ") "
+                + "GROUP BY pr.job_order_id";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(requestSql)) {
+            bindJobOrderIds(ps, jobOrderIds);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Integer> row = countsByJob.get(rs.getString("job_order_id"));
+                    if (row == null) {
+                        row = createEmptyCommunicationCounts();
+                        countsByJob.put(rs.getString("job_order_id"), row);
+                    }
+                    row.put("partRequestCount", rs.getInt("total_requests"));
+                    row.put("pendingPartRequestCount", rs.getInt("pending_requests"));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+
+        return countsByJob;
+    }
+
     private void syncBookingStatus(Connection conn, String jobOrderId, String jobStatus) throws SQLException {
         String bookingStatus;
         switch (jobStatus) {
             case "Pending":
             case "Assigned":
+            case "Unassigned":
                 bookingStatus = "Confirmed";
                 break;
             case "In Progress":
@@ -595,5 +804,43 @@ public class JobOrderDAO {
             ps.setString(index, jobOrderId);
             ps.executeUpdate();
         }
+    }
+
+    private Map<String, List<Map<String, Object>>> initializeGroupedMap(List<String> jobOrderIds) {
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        if (jobOrderIds == null) {
+            return grouped;
+        }
+
+        for (String jobOrderId : jobOrderIds) {
+            grouped.put(jobOrderId, new ArrayList<Map<String, Object>>());
+        }
+        return grouped;
+    }
+
+    private Map<String, Integer> createEmptyCommunicationCounts() {
+        Map<String, Integer> row = new LinkedHashMap<>();
+        row.put("messageCount", 0);
+        row.put("issueCount", 0);
+        row.put("partRequestCount", 0);
+        row.put("pendingPartRequestCount", 0);
+        return row;
+    }
+
+    private void bindJobOrderIds(PreparedStatement ps, List<String> jobOrderIds) throws SQLException {
+        for (int i = 0; i < jobOrderIds.size(); i++) {
+            ps.setString(i + 1, jobOrderIds.get(i));
+        }
+    }
+
+    private String buildPlaceholders(int size) {
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < size; i++) {
+            if (i > 0) {
+                builder.append(", ");
+            }
+            builder.append("?");
+        }
+        return builder.toString();
     }
 }

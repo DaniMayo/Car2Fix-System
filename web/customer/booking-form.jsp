@@ -303,6 +303,7 @@
                 cursor: pointer;
                 transition: all 0.3s;
                 background: white;
+                position: relative;
             }
 
             .service-card:hover {
@@ -313,8 +314,27 @@
 
             .service-card.selected {
                 border-color: #4e54c8;
-                background: linear-gradient(135deg, #f8f9ff 0%, white 100%);
-                box-shadow: 0 4px 12px rgba(78, 84, 200, 0.15);
+                background: linear-gradient(135deg, #eef2ff 0%, #ffffff 100%);
+                box-shadow: 0 10px 24px rgba(78, 84, 200, 0.18);
+            }
+
+            .service-card.selected::after {
+                content: '\f00c';
+                font-family: 'Font Awesome 6 Free';
+                font-weight: 900;
+                position: absolute;
+                top: 14px;
+                right: 14px;
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                background: #4e54c8;
+                color: white;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 12px;
+                box-shadow: 0 6px 14px rgba(78, 84, 200, 0.28);
             }
 
             .service-header {
@@ -338,6 +358,90 @@
                 color: #666;
                 font-size: 14px;
                 margin-top: 10px;
+            }
+
+            .selected-services-panel {
+                margin-bottom: 22px;
+                padding: 16px 18px;
+                border: 1px solid #dbe4ff;
+                border-radius: 12px;
+                background: linear-gradient(135deg, #f8faff 0%, #eef3ff 100%);
+            }
+
+            .selected-services-panel h4 {
+                margin: 0 0 10px;
+                font-size: 15px;
+                color: #243b7a;
+            }
+
+            .selected-services-empty {
+                color: #6b7280;
+                font-size: 14px;
+            }
+
+            .selected-services-list {
+                display: grid;
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+
+            .selected-service-chip {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                width: 100%;
+                padding: 12px 14px;
+                border-radius: 10px;
+                background: #ffffff;
+                border: 1px solid #c7d2fe;
+                box-shadow: 0 4px 10px rgba(78, 84, 200, 0.08);
+            }
+
+            .selected-service-chip-label {
+                flex: 1;
+                min-width: 0;
+                color: #1a1a2e;
+                font-size: 14px;
+                font-weight: 600;
+                line-height: 1.4;
+                word-break: break-word;
+            }
+
+            .selected-service-chip button {
+                width: 28px;
+                height: 28px;
+                border: 1px solid #c7d2fe;
+                border-radius: 50%;
+                background: #f8faff;
+                color: #4e54c8;
+                cursor: pointer;
+                padding: 0;
+                font-size: 12px;
+                flex-shrink: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .selected-service-chip button:hover {
+                background: #4e54c8;
+                color: #ffffff;
+                border-color: #4e54c8;
+            }
+
+            .selected-services-total {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 16px;
+                flex-wrap: wrap;
+                color: #374151;
+                font-size: 14px;
+            }
+
+            .selected-services-total strong {
+                color: #1a1a2e;
             }
 
             /* Date & Time Selection */
@@ -749,13 +853,24 @@
                 <!-- Booking Form -->
                 <form id="bookingForm" action="${pageContext.request.contextPath}/customer/booking" method="post">
                     <input type="hidden" name="vehicleId" value="<%= vehicle.getVehicleId()%>">
-                    <input type="hidden" name="serviceTypeId" id="selectedServiceId" value="">
-                    <input type="hidden" name="serviceType" id="selectedServiceName" value="">
+                    <input type="hidden" name="serviceTypeIds" id="selectedServiceIds" value="">
+                    <input type="hidden" name="serviceTypeNames" id="selectedServiceNames" value="">
 
                     <div class="booking-card">
                         <!-- Step 1: Service Selection -->
                         <div id="step1-content">
-                            <h3 style="margin-bottom: 20px; color: #1a1a2e;">Select Service Type</h3>
+                            <h3 style="margin-bottom: 20px; color: #1a1a2e;">Select Service Type(s)</h3>
+                            <p style="margin-bottom: 18px; color: #666;">Choose one or more services for the same visit.</p>
+
+                            <div class="selected-services-panel">
+                                <h4>Selected Services</h4>
+                                <div id="selectedServicesList" class="selected-services-list" style="display: none;"></div>
+                                <div id="selectedServicesEmpty" class="selected-services-empty">No service selected yet.</div>
+                                <div class="selected-services-total">
+                                    <span>Total selected: <strong id="selectedServicesCount">0</strong></span>
+                                    <span>Estimated total: <strong id="selectedServicesPrice">RM 0.00</strong></span>
+                                </div>
+                            </div>
 
                             <!-- Service Categories -->
                             <div class="service-categories">
@@ -831,7 +946,7 @@
                                     <span><%= vehicle.getBrandModel()%> (<%= vehicle.getLicensePlate()%>)</span>
                                 </div>
                                 <div class="summary-item">
-                                    <span>Service:</span>
+                                    <span>Services:</span>
                                     <span id="summaryService">-</span>
                                 </div>
                                 <div class="summary-item">
@@ -882,7 +997,7 @@
         <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
         <script>
             let currentStep = 1;
-            let selectedService = null;
+            let selectedServices = [];
             let selectedDate = null;
             let selectedTime = null;
 
@@ -896,22 +1011,25 @@
             // Service selection
             document.querySelectorAll('.service-card').forEach(card => {
                 card.addEventListener('click', function () {
-                    // Remove selection from all cards
-                    document.querySelectorAll('.service-card').forEach(c => {
-                        c.classList.remove('selected');
-                    });
-
-                    // Select this card
-                    this.classList.add('selected');
-                    selectedService = {
+                    const service = {
                         id: this.dataset.serviceId,
                         name: this.querySelector('.service-name').textContent,
                         price: this.dataset.price,
                         duration: this.dataset.duration
                     };
 
-                    document.getElementById('selectedServiceId').value = selectedService.id;
-                    document.getElementById('selectedServiceName').value = selectedService.name;
+                    const existingIndex = selectedServices.findIndex(item => item.id === service.id);
+                    if (existingIndex >= 0) {
+                        selectedServices.splice(existingIndex, 1);
+                        this.classList.remove('selected');
+                    } else {
+                        selectedServices.push(service);
+                        this.classList.add('selected');
+                    }
+
+                    document.getElementById('selectedServiceIds').value = selectedServices.map(item => item.id).join(',');
+                    document.getElementById('selectedServiceNames').value = selectedServices.map(item => item.name).join(', ');
+                    renderSelectedServices();
                 });
             });
 
@@ -996,8 +1114,8 @@
 
             function validateCurrentStep() {
                 if (currentStep === 1) {
-                    if (!selectedService) {
-                        alert('Please select a service type.');
+                    if (!selectedServices.length) {
+                        alert('Please select at least one service.');
                         return false;
                     }
                     return true;
@@ -1022,10 +1140,82 @@
                 return true;
             }
 
+            function renderSelectedServices() {
+                const list = document.getElementById('selectedServicesList');
+                const empty = document.getElementById('selectedServicesEmpty');
+                const count = document.getElementById('selectedServicesCount');
+                const total = document.getElementById('selectedServicesPrice');
+
+                if (!list || !empty || !count || !total) {
+                    return;
+                }
+
+                list.innerHTML = '';
+
+                if (!selectedServices.length) {
+                    list.style.display = 'none';
+                    empty.style.display = 'block';
+                    count.textContent = '0';
+                    total.textContent = 'RM 0.00';
+                    return;
+                }
+
+                list.style.display = 'flex';
+                empty.style.display = 'none';
+
+                selectedServices.forEach(service => {
+                    const chip = document.createElement('div');
+                    chip.className = 'selected-service-chip';
+
+                    const label = document.createElement('div');
+                    label.className = 'selected-service-chip-label';
+                    label.textContent = service.name;
+
+                    const removeButton = document.createElement('button');
+                    removeButton.type = 'button';
+                    removeButton.dataset.serviceId = service.id;
+                    removeButton.setAttribute('aria-label', 'Remove service');
+                    removeButton.innerHTML = '<i class="fas fa-times"></i>';
+
+                    chip.appendChild(label);
+                    chip.appendChild(removeButton);
+                    list.appendChild(chip);
+                });
+
+                count.textContent = String(selectedServices.length);
+                const totalPrice = selectedServices.reduce((sum, service) => sum + parseFloat(service.price || 0), 0);
+                total.textContent = 'RM ' + totalPrice.toFixed(2);
+
+                list.querySelectorAll('button[data-service-id]').forEach(button => {
+                    button.addEventListener('click', function () {
+                        removeSelectedService(this.dataset.serviceId);
+                    });
+                });
+            }
+
+            function removeSelectedService(serviceId) {
+                const nextServices = selectedServices.filter(service => service.id !== serviceId);
+                if (nextServices.length === selectedServices.length) {
+                    return;
+                }
+                selectedServices = nextServices;
+
+                document.querySelectorAll('.service-card').forEach(card => {
+                    if (card.dataset.serviceId === serviceId) {
+                        card.classList.remove('selected');
+                    }
+                });
+
+                document.getElementById('selectedServiceIds').value = selectedServices.map(item => item.id).join(',');
+                document.getElementById('selectedServiceNames').value = selectedServices.map(item => item.name).join(', ');
+                renderSelectedServices();
+            }
+
             function updateSummary() {
-                if (selectedService) {
-                    document.getElementById('summaryService').textContent = selectedService.name;
-                    document.getElementById('summaryPrice').textContent = 'RM ' + parseFloat(selectedService.price).toFixed(2);
+                if (selectedServices.length) {
+                    const totalPrice = selectedServices.reduce((sum, service) => sum + parseFloat(service.price || 0), 0);
+                    document.getElementById('summaryService').textContent = selectedServices.map(service => service.name).join(', ');
+                    document.getElementById('summaryPrice').textContent = 'RM ' + totalPrice.toFixed(2);
                 }
 
                 if (selectedDate) {
@@ -1041,7 +1231,7 @@
 
             // Form validation before submission
             document.getElementById('bookingForm').addEventListener('submit', function (e) {
-                if (!selectedService || !selectedDate || !selectedTime) {
+                if (!selectedServices.length || !selectedDate || !selectedTime) {
                     e.preventDefault();
                     alert('Please complete all steps before submitting.');
                     return false;
@@ -1054,13 +1244,7 @@
                 }
             });
 
-            // Auto-select first service for demo
-            document.addEventListener('DOMContentLoaded', function () {
-                const firstService = document.querySelector('.service-card');
-                if (firstService) {
-                    firstService.click();
-                }
-            });
+            renderSelectedServices();
         </script>
     </body>
 </html>

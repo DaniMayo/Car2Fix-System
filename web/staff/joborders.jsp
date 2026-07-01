@@ -9,6 +9,7 @@
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.Locale" %>
 <%@ page import="java.util.Map" %>
+<%@ page import="dao.JobOrderDAO" %>
 <%@ page import="util.DBConnection" %>
 <%!
     private String esc(String value) {
@@ -35,10 +36,11 @@
 %>
 <%
     String statusFilter = request.getParameter("status");
-    String mechanicSearch = request.getParameter("mechanicSearch");
+    String mechanicFilter = request.getParameter("mechanicId");
     String bookingIdSearch = request.getParameter("bookingIdSearch");
-    String startDate = request.getParameter("startDate");
-    String endDate = request.getParameter("endDate");
+    String jobDate = request.getParameter("jobDate");
+    String customerVehicleSearch = request.getParameter("customerVehicleSearch");
+    String focusJobId = request.getParameter("job");
 
     if (statusFilter == null || statusFilter.trim().isEmpty()) {
         statusFilter = "all";
@@ -46,6 +48,9 @@
 
     List<Map<String, String>> jobs = new ArrayList<>();
     Map<String, List<Map<String, String>>> jobPartsMap = new LinkedHashMap<>();
+    Map<String, List<Map<String, Object>>> jobMessagesMap = new LinkedHashMap<>();
+    Map<String, List<Map<String, Object>>> partRequestsMap = new LinkedHashMap<>();
+    Map<String, Map<String, Integer>> communicationCountsMap = new LinkedHashMap<>();
     List<Map<String, String>> mechanics = new ArrayList<>();
     List<Map<String, String>> partsCatalog = new ArrayList<>();
     List<String> partCategories = new ArrayList<>();
@@ -58,13 +63,14 @@
     Connection conn = null;
     PreparedStatement ps = null;
     ResultSet rs = null;
+    JobOrderDAO jobOrderDAO = new JobOrderDAO();
 
     try {
         conn = DBConnection.getConnection();
 
         String statsSql = "SELECT "
                 + "COUNT(*) AS total_jobs, "
-                + "SUM(CASE WHEN j.status IN ('Assigned', 'In Progress', 'Quality Check') THEN 1 ELSE 0 END) AS active_jobs, "
+                + "SUM(CASE WHEN j.status IN ('Unassigned', 'Assigned', 'In Progress', 'Quality Check') THEN 1 ELSE 0 END) AS active_jobs, "
                 + "SUM(CASE WHEN j.status = 'Awaiting Parts' THEN 1 ELSE 0 END) AS awaiting_parts_count, "
                 + "SUM(CASE WHEN j.status = 'Completed' THEN 1 ELSE 0 END) AS completed_jobs "
                 + "FROM job_orders j";
@@ -114,8 +120,9 @@
 
         StringBuilder jobsSql = new StringBuilder();
         jobsSql.append("SELECT j.job_order_id, j.booking_id, j.mechanic_id, j.status, j.start_date, j.start_time, ");
-        jobsSql.append("j.labor_cost, j.service_notes, b.service_type, b.requested_date, b.requested_time, ");
-        jobsSql.append("b.status AS booking_status, b.notes AS customer_notes, b.staff_notes, b.completed_at, ");
+        jobsSql.append("j.labor_cost, j.service_notes, j.completed_at, ");
+        jobsSql.append("COALESCE(booking_services.service_names, b.service_type) AS service_type, ");
+        jobsSql.append("b.requested_date, b.requested_time, b.status AS booking_status, b.notes AS customer_notes, b.staff_notes, ");
         jobsSql.append("u.user_id, u.full_name AS customer_name, u.phone_number, u.address, ");
         jobsSql.append("v.vehicle_id, v.license_plate, v.brand_model, v.year_manufactured, v.color, ");
         jobsSql.append("m.full_name AS mechanic_name, ");
@@ -132,23 +139,29 @@
         jobsSql.append("    LEFT JOIN parts pt ON jop.part_id = pt.part_id ");
         jobsSql.append("    GROUP BY jop.job_order_id ");
         jobsSql.append(") parts_summary ON parts_summary.job_order_id = j.job_order_id ");
+        jobsSql.append("LEFT JOIN ( ");
+        jobsSql.append("    SELECT bs.booking_id, GROUP_CONCAT(st.service_name ORDER BY st.service_name SEPARATOR ', ') AS service_names ");
+        jobsSql.append("    FROM booking_services bs ");
+        jobsSql.append("    LEFT JOIN service_types st ON bs.service_type_id = st.service_id ");
+        jobsSql.append("    GROUP BY bs.booking_id ");
+        jobsSql.append(") booking_services ON booking_services.booking_id = b.booking_id ");
         jobsSql.append("LEFT JOIN payments p ON j.job_order_id = p.job_order_id ");
         jobsSql.append("WHERE 1 = 1 ");
 
         if (!"all".equals(statusFilter)) {
             jobsSql.append("AND j.status = ? ");
         }
-        if (mechanicSearch != null && !mechanicSearch.trim().isEmpty()) {
-            jobsSql.append("AND m.full_name LIKE ? ");
+        if (mechanicFilter != null && !mechanicFilter.trim().isEmpty()) {
+            jobsSql.append("AND j.mechanic_id = ? ");
         }
-        if (startDate != null && !startDate.trim().isEmpty()) {
-            jobsSql.append("AND COALESCE(j.start_date, b.requested_date) >= ? ");
-        }
-        if (endDate != null && !endDate.trim().isEmpty()) {
-            jobsSql.append("AND COALESCE(j.start_date, b.requested_date) <= ? ");
+        if (jobDate != null && !jobDate.trim().isEmpty()) {
+            jobsSql.append("AND COALESCE(j.start_date, b.requested_date) = ? ");
         }
         if (bookingIdSearch != null && !bookingIdSearch.trim().isEmpty()) {
             jobsSql.append("AND j.booking_id LIKE ? ");
+        }
+        if (customerVehicleSearch != null && !customerVehicleSearch.trim().isEmpty()) {
+            jobsSql.append("AND (u.full_name LIKE ? OR v.license_plate LIKE ?) ");
         }
         jobsSql.append("ORDER BY COALESCE(j.start_date, b.requested_date) DESC, COALESCE(j.start_time, b.requested_time) DESC, j.job_order_id DESC");
 
@@ -157,17 +170,19 @@
         if (!"all".equals(statusFilter)) {
             ps.setString(idx++, statusFilter);
         }
-        if (mechanicSearch != null && !mechanicSearch.trim().isEmpty()) {
-            ps.setString(idx++, "%" + mechanicSearch.trim() + "%");
+        if (mechanicFilter != null && !mechanicFilter.trim().isEmpty()) {
+            ps.setInt(idx++, Integer.parseInt(mechanicFilter.trim()));
         }
-        if (startDate != null && !startDate.trim().isEmpty()) {
-            ps.setDate(idx++, java.sql.Date.valueOf(startDate));
-        }
-        if (endDate != null && !endDate.trim().isEmpty()) {
-            ps.setDate(idx++, java.sql.Date.valueOf(endDate));
+        if (jobDate != null && !jobDate.trim().isEmpty()) {
+            ps.setDate(idx++, java.sql.Date.valueOf(jobDate));
         }
         if (bookingIdSearch != null && !bookingIdSearch.trim().isEmpty()) {
             ps.setString(idx++, "%" + bookingIdSearch.trim() + "%");
+        }
+        if (customerVehicleSearch != null && !customerVehicleSearch.trim().isEmpty()) {
+            String searchPattern = "%" + customerVehicleSearch.trim() + "%";
+            ps.setString(idx++, searchPattern);
+            ps.setString(idx++, searchPattern);
         }
 
         rs = ps.executeQuery();
@@ -216,6 +231,15 @@
         ps.close();
 
         if (!jobs.isEmpty()) {
+            List<String> jobOrderIds = new ArrayList<>();
+            for (Map<String, String> job : jobs) {
+                jobOrderIds.add(job.get("jobOrderId"));
+            }
+
+            jobMessagesMap = jobOrderDAO.getJobMessagesByJobIds(jobOrderIds);
+            partRequestsMap = jobOrderDAO.getPartRequestsByJobIds(jobOrderIds);
+            communicationCountsMap = jobOrderDAO.getCommunicationCountsByJobIds(jobOrderIds);
+
             StringBuilder partsByJobSql = new StringBuilder();
             partsByJobSql.append("SELECT jop.job_order_id, jop.part_id, jop.qty_used, pt.part_name, pt.unit_price, ");
             partsByJobSql.append("(jop.qty_used * pt.unit_price) AS subtotal ");
@@ -353,6 +377,50 @@
                 gap: 10px;
                 margin-bottom: 10px;
             }
+            .comm-summary {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                align-items: center;
+            }
+            .comm-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 4px 9px;
+                border-radius: 999px;
+                font-size: 12px;
+                font-weight: 600;
+                background: #eef2ff;
+                color: #3730a3;
+            }
+            .comm-chip.issue {
+                background: #fef2f2;
+                color: #b91c1c;
+            }
+            .comm-chip.parts {
+                background: #fff7ed;
+                color: #c2410c;
+            }
+            .comm-chip.general {
+                background: #ecfeff;
+                color: #0f766e;
+            }
+            .history-stack {
+                display: grid;
+                gap: 12px;
+            }
+            .history-item {
+                border: 1px solid #e5e7eb;
+                border-radius: 10px;
+                padding: 12px 14px;
+                background: #f8fafc;
+            }
+            .history-meta {
+                margin-top: 4px;
+                font-size: 12px;
+                color: #6b7280;
+            }
             @media (max-width: 1100px) {
                 .filter-grid,
                 .job-summary {
@@ -384,6 +452,7 @@
                 <li><a href="${pageContext.request.contextPath}/staff/joborders.jsp" class="active"><i class="fas fa-tools"></i><span>Job Orders</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/customers.jsp"><i class="fas fa-users"></i><span>Customers</span></a></li>
                 <li><a href="${pageContext.request.contextPath}/staff/payments.jsp"><i class="fas fa-credit-card"></i><span>Payments</span></a></li>
+                <li><a href="${pageContext.request.contextPath}/staff/profile"><i class="fas fa-user-gear"></i><span>Manage Profile</span></a></li>
             </ul>
             <%@ include file="includes/sidebar-footer.jspf" %>
         </div>
@@ -428,6 +497,7 @@
                     <div class="filter-grid">
                         <select name="status" class="form-control">
                             <option value="all" <%= "all".equals(statusFilter) ? "selected" : "" %>>All Status</option>
+                            <option value="Unassigned" <%= "Unassigned".equals(statusFilter) ? "selected" : "" %>>Unassigned</option>
                             <option value="Assigned" <%= "Assigned".equals(statusFilter) ? "selected" : "" %>>Assigned</option>
                             <option value="In Progress" <%= "In Progress".equals(statusFilter) ? "selected" : "" %>>In Progress</option>
                             <option value="Awaiting Parts" <%= "Awaiting Parts".equals(statusFilter) ? "selected" : "" %>>Awaiting Parts</option>
@@ -435,10 +505,17 @@
                             <option value="Completed" <%= "Completed".equals(statusFilter) ? "selected" : "" %>>Completed</option>
                             <option value="Cancelled" <%= "Cancelled".equals(statusFilter) ? "selected" : "" %>>Cancelled</option>
                         </select>
-                        <input type="text" name="mechanicSearch" class="form-control" placeholder="Mechanic name" value="<%= mechanicSearch != null ? esc(mechanicSearch) : "" %>">
-                        <input type="date" name="startDate" class="form-control" value="<%= startDate != null ? startDate : "" %>">
-                        <input type="date" name="endDate" class="form-control" value="<%= endDate != null ? endDate : "" %>">
+                        <input type="date" name="jobDate" class="form-control" value="<%= jobDate != null ? jobDate : "" %>">
+                        <select name="mechanicId" class="form-control">
+                            <option value="">All Mechanics</option>
+                            <% for (Map<String, String> mechanic : mechanics) { %>
+                                <option value="<%= esc(mechanic.get("id")) %>" <%= mechanic.get("id").equals(mechanicFilter) ? "selected" : "" %>>
+                                    <%= esc(mechanic.get("name")) %>
+                                </option>
+                            <% } %>
+                        </select>
                         <input type="text" name="bookingIdSearch" class="form-control" placeholder="Booking ID" value="<%= bookingIdSearch != null ? esc(bookingIdSearch) : "" %>">
+                        <input type="text" name="customerVehicleSearch" class="form-control" placeholder="Customer / Vehicle plate" value="<%= customerVehicleSearch != null ? esc(customerVehicleSearch) : "" %>">
                     </div>
                     <div style="display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;">
                         <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> Apply</button>
@@ -459,23 +536,26 @@
                                 <th>Booking ID</th>
                                 <th>Customer Name</th>
                                 <th>Vehicle</th>
-                                <th>Mechanic Assigned</th>
-                                <th>Status</th>
-                                <th>Start Date</th>
-                                <th>Labor Cost</th>
-                                <th>Action Buttons</th>
+                                    <th>Mechanic Assigned</th>
+                                    <th>Status</th>
+                                    <th>Updates</th>
+                                    <th>Start Date</th>
+                                    <th>Labor Cost</th>
+                                    <th>Action Buttons</th>
                             </tr>
                         </thead>
                         <tbody>
                             <% if (jobs.isEmpty()) { %>
                                 <tr>
-                                    <td colspan="9" class="text-muted">No job orders found for the selected filters.</td>
+                                    <td colspan="10" class="text-muted">No job orders found for the selected filters.</td>
                                 </tr>
                             <% } else { %>
                                 <% for (Map<String, String> job : jobs) {
                                     String badgeClass = "badge-secondary";
                                     String statusValue = job.get("status");
-                                    if ("Assigned".equals(statusValue)) {
+                                    if ("Unassigned".equals(statusValue)) {
+                                        badgeClass = "badge-warning";
+                                    } else if ("Assigned".equals(statusValue)) {
                                         badgeClass = "badge-primary";
                                     } else if ("In Progress".equals(statusValue)) {
                                         badgeClass = "badge-info";
@@ -489,6 +569,11 @@
                                         badgeClass = "badge-danger";
                                     }
                                     String rowStartDate = job.get("startDate") != null ? job.get("startDate") : job.get("requestedDate");
+                                    Map<String, Integer> communicationCounts = communicationCountsMap.get(job.get("jobOrderId"));
+                                    int messageCount = communicationCounts != null && communicationCounts.get("messageCount") != null ? communicationCounts.get("messageCount") : 0;
+                                    int issueCount = communicationCounts != null && communicationCounts.get("issueCount") != null ? communicationCounts.get("issueCount") : 0;
+                                    int partRequestCount = communicationCounts != null && communicationCounts.get("partRequestCount") != null ? communicationCounts.get("partRequestCount") : 0;
+                                    int pendingPartRequestCount = communicationCounts != null && communicationCounts.get("pendingPartRequestCount") != null ? communicationCounts.get("pendingPartRequestCount") : 0;
                                 %>
                                     <tr>
                                         <td><strong><%= esc(job.get("jobOrderId")) %></strong></td>
@@ -503,6 +588,22 @@
                                         </td>
                                         <td><%= job.get("mechanicName") != null && !job.get("mechanicName").trim().isEmpty() ? esc(job.get("mechanicName")) : "<span class='text-muted'>Unassigned</span>" %></td>
                                         <td><span class="badge <%= badgeClass %>"><%= esc(statusValue) %></span></td>
+                                        <td>
+                                            <div class="comm-summary">
+                                                <% if (issueCount > 0) { %>
+                                                    <span class="comm-chip issue"><i class="fas fa-triangle-exclamation"></i> <%= issueCount %> issue<%= issueCount == 1 ? "" : "s" %></span>
+                                                <% } %>
+                                                <% if (pendingPartRequestCount > 0) { %>
+                                                    <span class="comm-chip parts"><i class="fas fa-box-open"></i> <%= pendingPartRequestCount %> pending part request<%= pendingPartRequestCount == 1 ? "" : "s" %></span>
+                                                <% } %>
+                                                <% if (messageCount > 0 && issueCount == 0) { %>
+                                                    <span class="comm-chip general"><i class="fas fa-comments"></i> <%= messageCount %> message<%= messageCount == 1 ? "" : "s" %></span>
+                                                <% } %>
+                                                <% if (messageCount == 0 && partRequestCount == 0) { %>
+                                                    <span class="text-muted">No updates</span>
+                                                <% } %>
+                                            </div>
+                                        </td>
                                         <td><%= esc(nvl(rowStartDate)) %></td>
                                         <td>RM <%= esc(job.get("laborCost")) %></td>
                                         <td>
@@ -538,6 +639,8 @@
         <% for (Map<String, String> job : jobs) { 
             String jobId = job.get("jobOrderId");
             List<Map<String, String>> partItems = jobPartsMap.get(jobId);
+            List<Map<String, Object>> messageItems = jobMessagesMap.get(jobId);
+            List<Map<String, Object>> requestItems = partRequestsMap.get(jobId);
         %>
             <div class="modal-overlay" id="panel-<%= esc(jobId) %>" style="display: none;">
                 <div class="modal modal-wide">
@@ -597,6 +700,7 @@
                                         <div class="form-group">
                                             <label>Status</label>
                                             <select name="status" class="form-control">
+                                                <option value="Unassigned" <%= "Unassigned".equals(job.get("status")) ? "selected" : "" %>>Unassigned</option>
                                                 <option value="Assigned" <%= "Assigned".equals(job.get("status")) ? "selected" : "" %>>Assigned</option>
                                                 <option value="In Progress" <%= "In Progress".equals(job.get("status")) ? "selected" : "" %>>In Progress</option>
                                                 <option value="Awaiting Parts" <%= "Awaiting Parts".equals(job.get("status")) ? "selected" : "" %>>Awaiting Parts</option>
@@ -615,11 +719,11 @@
                                         <div class="form-group">
                                             <label>Completion Date &amp; Time</label>
                                             <div class="read-only"><%= esc(nvl(job.get("completedAt"))) %></div>
-                                            <div class="muted-note">This is auto-recorded from the booking when the job order is marked Completed.</div>
+                                            <div class="muted-note">This is auto-recorded when the job order is marked Completed.</div>
                                         </div>
                                         <div class="form-group">
                                             <label>Labor Cost</label>
-                                            <input type="number" step="0.01" min="0" name="laborCost" class="form-control" value="<%= esc(job.get("laborCost")) %>">
+                                            <input type="number" step="0.01" min="0" name="laborCost" class="form-control" value="<%= esc(job.get("laborCost")) %>" oninput="updateJobTotals('<%= esc(jobId) %>', this.value, '<%= esc(job.get("partsSubtotal")) %>')">
                                         </div>
                                         <div class="form-group">
                                             <label>Service Notes (staff only)</label>
@@ -632,20 +736,76 @@
                                         <div class="job-summary">
                                             <div class="summary-box">
                                                 <span>Parts subtotal</span>
-                                                <strong>RM <%= esc(job.get("partsSubtotal")) %></strong>
+                                                <strong id="partsSubtotalDisplay-<%= esc(jobId) %>">RM <%= esc(job.get("partsSubtotal")) %></strong>
                                             </div>
                                             <div class="summary-box">
                                                 <span>Labor cost</span>
-                                                <strong>RM <%= esc(job.get("laborCost")) %></strong>
+                                                <strong id="laborCostDisplay-<%= esc(jobId) %>">RM <%= esc(job.get("laborCost")) %></strong>
                                             </div>
                                             <div class="summary-box">
                                                 <span>Total amount</span>
-                                                <strong>RM <%= esc(job.get("totalAmount")) %></strong>
+                                                <strong id="totalAmountDisplay-<%= esc(jobId) %>">RM <%= esc(job.get("totalAmount")) %></strong>
                                             </div>
                                         </div>
                                     </div>
                                 </form>
                             </div>
+                        </div>
+
+                        <div class="detail-card">
+                            <h4>Mechanic Communication</h4>
+                            <% if (messageItems == null || messageItems.isEmpty()) { %>
+                                <div class="empty-note">No mechanic messages or issue reports for this job yet.</div>
+                            <% } else { %>
+                                <div class="history-stack">
+                                    <% for (Map<String, Object> message : messageItems) { %>
+                                        <div class="history-item">
+                                            <strong><%= esc(String.valueOf(message.get("message_type"))) %></strong>
+                                            <div class="history-meta">
+                                                <%= esc(String.valueOf(message.get("sender_name") != null ? message.get("sender_name") : "Unknown")) %>
+                                                (<%= esc(String.valueOf(message.get("sender_role") != null ? message.get("sender_role") : "User")) %>)
+                                                - <%= esc(String.valueOf(message.get("created_at"))) %>
+                                            </div>
+                                            <div style="margin-top:8px;"><%= esc(String.valueOf(message.get("message_text") != null ? message.get("message_text") : "")) %></div>
+                                        </div>
+                                    <% } %>
+                                </div>
+                            <% } %>
+                        </div>
+
+                        <div class="detail-card">
+                            <h4>Requested Parts</h4>
+                            <% if (requestItems == null || requestItems.isEmpty()) { %>
+                                <div class="empty-note">No mechanic part requests have been sent for this job.</div>
+                            <% } else { %>
+                                <div class="history-stack">
+                                    <% for (Map<String, Object> requestRow : requestItems) { %>
+                                        <div class="history-item">
+                                            <strong><%= esc(String.valueOf(requestRow.get("part_name"))) %></strong>
+                                            <div class="history-meta">
+                                                Qty <%= esc(String.valueOf(requestRow.get("quantity_requested"))) %>
+                                                <% if (requestRow.get("category") != null && !String.valueOf(requestRow.get("category")).trim().isEmpty()) { %>
+                                                    | <%= esc(String.valueOf(requestRow.get("category"))) %>
+                                                <% } %>
+                                                | Status: <%= esc(String.valueOf(requestRow.get("status") != null ? requestRow.get("status") : "Pending")) %>
+                                            </div>
+                                            <div style="margin-top:8px;"><strong>Reason:</strong> <%= esc(String.valueOf(requestRow.get("request_reason") != null ? requestRow.get("request_reason") : "No reason provided.")) %></div>
+                                            <div class="history-meta">Requested by <%= esc(String.valueOf(requestRow.get("requested_by_name") != null ? requestRow.get("requested_by_name") : "Unknown")) %> on <%= esc(String.valueOf(requestRow.get("requested_at"))) %></div>
+                                            <% if (requestRow.get("reviewed_at") != null || requestRow.get("review_notes") != null || requestRow.get("reviewed_by_name") != null) { %>
+                                                <div class="history-meta">
+                                                    Reviewed by <%= esc(String.valueOf(requestRow.get("reviewed_by_name") != null ? requestRow.get("reviewed_by_name") : "Front desk")) %>
+                                                    <% if (requestRow.get("reviewed_at") != null) { %>
+                                                        on <%= esc(String.valueOf(requestRow.get("reviewed_at"))) %>
+                                                    <% } %>
+                                                    <% if (requestRow.get("review_notes") != null && !String.valueOf(requestRow.get("review_notes")).trim().isEmpty()) { %>
+                                                        | <%= esc(String.valueOf(requestRow.get("review_notes"))) %>
+                                                    <% } %>
+                                                </div>
+                                            <% } %>
+                                        </div>
+                                    <% } %>
+                                </div>
+                            <% } %>
                         </div>
 
                         <div class="detail-card">
@@ -734,11 +894,11 @@
                             <button class="btn btn-primary" type="button" onclick="submitJobAction('<%= esc(jobId) %>', 'save')">
                                 <i class="fas fa-save"></i> Save
                             </button>
-                            <% if (job.get("invoiceId") == null || job.get("invoiceId").trim().isEmpty()) { %>
+                            <% if ("Completed".equals(job.get("status")) && (job.get("invoiceId") == null || job.get("invoiceId").trim().isEmpty())) { %>
                                 <button class="btn btn-warning" type="button" onclick="submitSimpleAction('generateInvoice', '<%= esc(jobId) %>')">
                                     <i class="fas fa-file-invoice"></i> Generate Invoice
                                 </button>
-                            <% } else { %>
+                            <% } else if (job.get("invoiceId") != null && !job.get("invoiceId").trim().isEmpty()) { %>
                                 <a class="btn btn-warning" href="${pageContext.request.contextPath}/staff/payments.jsp?jobOrderId=<%= esc(jobId) %>">
                                     <i class="fas fa-credit-card"></i> View Payment
                                 </a>
@@ -781,6 +941,19 @@
                 document.getElementById('simpleAction').value = action;
                 document.getElementById('simpleActionJobId').value = jobId;
                 document.getElementById('simpleActionForm').submit();
+            }
+
+            function updateJobTotals(jobId, laborValue, partsValue) {
+                const parts = parseFloat(partsValue || '0') || 0;
+                const labor = parseFloat(laborValue || '0') || 0;
+                const laborDisplay = document.getElementById('laborCostDisplay-' + jobId);
+                const totalDisplay = document.getElementById('totalAmountDisplay-' + jobId);
+                if (laborDisplay) {
+                    laborDisplay.textContent = 'RM ' + labor.toFixed(2);
+                }
+                if (totalDisplay) {
+                    totalDisplay.textContent = 'RM ' + (parts + labor).toFixed(2);
+                }
             }
 
             function updatePartHelper(select, helperId) {
@@ -836,6 +1009,12 @@
                     event.target.style.display = 'none';
                 }
             };
+
+            <% if (focusJobId != null && !focusJobId.trim().isEmpty()) { %>
+            window.addEventListener('load', function() {
+                openJobPanel('<%= esc(focusJobId) %>');
+            });
+            <% } %>
         </script>
     </body>
 </html>
