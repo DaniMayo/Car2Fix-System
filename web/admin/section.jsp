@@ -5,6 +5,7 @@
 <%@page import="java.math.RoundingMode"%>
 <%@page import="java.time.Month"%>
 <%@page import="java.time.LocalDate"%>
+<%@page import="java.time.YearMonth"%>
 <%@page import="model.User"%>
 <%@ page contentType="text/html;charset=UTF-8" language="java" %>
 <%!
@@ -98,6 +99,9 @@
     LocalDate today = LocalDate.now();
     if (selectedMonth <= 0) selectedMonth = today.getMonthValue();
     if (selectedYear <= 0) selectedYear = today.getYear();
+    YearMonth selectedPeriod = YearMonth.of(selectedYear, selectedMonth);
+    String selectedMonthLabel = Month.of(selectedMonth).name().substring(0, 1) + Month.of(selectedMonth).name().substring(1).toLowerCase();
+    String reportingPeriodLabel = "1 " + selectedMonthLabel + " " + selectedYear + " - " + selectedPeriod.atEndOfMonth().getDayOfMonth() + " " + selectedMonthLabel + " " + selectedYear;
 
     Map<String, Object> overview = (Map<String, Object>) request.getAttribute("overview");
     Map<String, Object> staffOverview = (Map<String, Object>) request.getAttribute("staffOverview");
@@ -517,10 +521,10 @@
                         <p>A cleaner owner-ready summary of paid revenue, margins, service mix, mechanic output, and transaction flow for the selected reporting month.</p>
                     </div>
                     <div class="sales-report-hero-actions">
-                        <form method="get" action="<%= request.getContextPath() %>/admin/reports" class="toolbar-form report-filter-form">
+                        <form method="get" action="<%= request.getContextPath() %>/admin/reports" class="toolbar-form report-filter-form" id="ownerReportFilterForm">
                             <div class="select-shell">
                                 <i class="fas fa-calendar"></i>
-                                <select name="month">
+                                <select name="month" id="ownerReportMonth">
                                     <% for (int month = 1; month <= 12; month++) { %>
                                     <option value="<%= month %>" <%= month == selectedMonth ? "selected" : "" %>><%= Month.of(month).name().substring(0, 1) + Month.of(month).name().substring(1).toLowerCase() %></option>
                                     <% } %>
@@ -528,7 +532,7 @@
                             </div>
                             <div class="select-shell">
                                 <i class="fas fa-clock"></i>
-                                <select name="year">
+                                <select name="year" id="ownerReportYear">
                                     <% for (int year = today.getYear() + 1; year >= today.getYear() - 3; year--) { %>
                                     <option value="<%= year %>" <%= year == selectedYear ? "selected" : "" %>><%= year %></option>
                                     <% } %>
@@ -536,9 +540,10 @@
                             </div>
                             <button type="submit" class="btn-secondary"><i class="fas fa-filter"></i> Apply</button>
                         </form>
-                        <span class="meta-pill"><i class="fas fa-calendar"></i> <%= Month.of(selectedMonth).name().substring(0, 1) + Month.of(selectedMonth).name().substring(1).toLowerCase() %> <%= selectedYear %></span>
+                        <span class="meta-pill"><i class="fas fa-calendar"></i> <%= selectedMonthLabel %> <%= selectedYear %></span>
+                        <span class="meta-pill"><i class="fas fa-calendar-week"></i> Period: <%= reportingPeriodLabel %></span>
                         <span class="meta-pill"><i class="fas fa-clock"></i> Generated on <%= java.time.LocalDate.now() %></span>
-                        <a class="btn-primary" href="<%= request.getContextPath() %>/admin/reports/print?month=<%= selectedMonth %>&year=<%= selectedYear %>" target="_blank" rel="noopener"><i class="fas fa-file-lines"></i> Print Report</a>
+                        <a class="btn-primary" href="<%= request.getContextPath() %>/admin/reports/print?month=<%= selectedMonth %>&year=<%= selectedYear %>" target="_blank" rel="noopener" id="ownerPrintReportLink"><i class="fas fa-file-lines"></i> Print Report</a>
                     </div>
                 </section>
                 <section class="panel sales-metrics-panel">
@@ -571,33 +576,45 @@
                             <div class="stat-note">Margin <%= money(financialSummary.get("profitMargin")) %>%</div>
                         </article>
                     </div>
-                    <div class="report-kpi-grid">
-                        <article class="report-kpi-card">
-                            <div class="report-kpi-label">Total Sales</div>
+                    <div class="report-kpi-stack">
+                        <article class="report-kpi-row">
+                            <div class="report-kpi-icon"><i class="fas fa-sack-dollar"></i></div>
+                            <div class="report-kpi-copy">
+                                <div class="report-kpi-label">Total Sales</div>
+                                <div class="report-kpi-note">Collected from paid invoices for the selected period</div>
+                            </div>
                             <div class="report-kpi-value">RM <%= money(salesReportSummary.get("totalSales")) %></div>
-                            <div class="report-kpi-note">Collected from paid invoices this month</div>
                         </article>
-                        <article class="report-kpi-card">
-                            <div class="report-kpi-label">Paid Invoices</div>
+                        <article class="report-kpi-row">
+                            <div class="report-kpi-icon"><i class="fas fa-file-invoice-dollar"></i></div>
+                            <div class="report-kpi-copy">
+                                <div class="report-kpi-label">Paid Invoices</div>
+                                <div class="report-kpi-note">Closed transactions recorded as paid</div>
+                            </div>
                             <div class="report-kpi-value"><%= intValue(salesReportSummary.get("paidInvoices")) %></div>
-                            <div class="report-kpi-note">Closed transactions recorded as paid</div>
                         </article>
-                        <article class="report-kpi-card">
-                            <div class="report-kpi-label">Average Sale</div>
+                        <article class="report-kpi-row">
+                            <div class="report-kpi-icon"><i class="fas fa-chart-simple"></i></div>
+                            <div class="report-kpi-copy">
+                                <div class="report-kpi-label">Average Sale</div>
+                                <div class="report-kpi-note">Mean revenue per paid invoice</div>
+                            </div>
                             <div class="report-kpi-value">RM <%= money(salesReportSummary.get("averageSale")) %></div>
-                            <div class="report-kpi-note">Mean revenue per paid invoice</div>
                         </article>
-                        <article class="report-kpi-card">
-                            <div class="report-kpi-label">Parts Units Used</div>
+                        <article class="report-kpi-row">
+                            <div class="report-kpi-icon"><i class="fas fa-boxes-stacked"></i></div>
+                            <div class="report-kpi-copy">
+                                <div class="report-kpi-label">Parts Units Used</div>
+                                <div class="report-kpi-note">Consumed across paid jobs in the selected period</div>
+                            </div>
                             <div class="report-kpi-value"><%= intValue(salesReportSummary.get("partsUnitsUsed")) %></div>
-                            <div class="report-kpi-note">Consumed across paid jobs this month</div>
                         </article>
                     </div>
                     <div class="report-highlight-grid sales-highlight-grid">
                         <article class="insight-card report-insight-card">
                             <span class="mini-pill">Top Mechanic</span>
                             <strong><%= esc(text(salesReportSummary.get("topMechanic"), "No data")) %></strong>
-                            <div class="trend-note positive"><%= intValue(salesReportSummary.get("topMechanicJobs")) %> paid jobs completed this month</div>
+                            <div class="trend-note positive"><%= intValue(salesReportSummary.get("topMechanicJobs")) %> paid jobs completed in the selected period</div>
                         </article>
                         <article class="insight-card report-insight-card">
                             <span class="mini-pill">Best-Selling Service</span>
@@ -607,7 +624,7 @@
                         <article class="insight-card report-insight-card">
                             <span class="mini-pill">Completed Jobs</span>
                             <strong><%= intValue(salesReportSummary.get("completedJobs")) %> jobs</strong>
-                            <div class="muted">Paid and closed work orders in the current month.</div>
+                            <div class="muted">Paid and closed work orders in the selected period.</div>
                         </article>
                     </div>
                 </section>
@@ -645,12 +662,12 @@
                         <div class="panel-head">
                             <div>
                                 <h3>Revenue Breakdown</h3>
-                                <p>Top services by paid revenue this month.</p>
+                                <p>Top services by paid revenue in the selected period.</p>
                             </div>
                         </div>
                         <div class="mini-chart">
                             <% if (serviceRevenueBreakdown.isEmpty()) { %>
-                            <div class="empty-state">No service revenue has been recorded for the current month yet.</div>
+                            <div class="empty-state">No service revenue has been recorded for the selected period yet.</div>
                             <% } else {
                                    for (Map<String, Object> row : serviceRevenueBreakdown) {
                                        double width = (doubleValue(row.get("value")) / serviceBreakdownMax) * 100.0;
@@ -670,7 +687,7 @@
                         <div class="panel-head">
                             <div>
                                 <h3>Sales By Service</h3>
-                                <p>Which service lines are driving paid sales and average invoice size this month.</p>
+                                <p>Which service lines are driving paid sales and average invoice size in the selected period.</p>
                             </div>
                         </div>
                         <div class="table-wrap">
@@ -1121,4 +1138,29 @@
             </main>
         </div>
     </body>
+    <script>
+        (function () {
+            const monthSelect = document.getElementById('ownerReportMonth');
+            const yearSelect = document.getElementById('ownerReportYear');
+            const printLink = document.getElementById('ownerPrintReportLink');
+
+            if (!monthSelect || !yearSelect || !printLink) {
+                return;
+            }
+
+            function updatePrintLink() {
+                const baseUrl = '<%= request.getContextPath() %>/admin/reports/print';
+                const params = new URLSearchParams({
+                    month: monthSelect.value,
+                    year: yearSelect.value
+                });
+                printLink.href = baseUrl + '?' + params.toString();
+            }
+
+            monthSelect.addEventListener('change', updatePrintLink);
+            yearSelect.addEventListener('change', updatePrintLink);
+            printLink.addEventListener('click', updatePrintLink);
+            updatePrintLink();
+        })();
+    </script>
 </html>

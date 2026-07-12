@@ -556,21 +556,35 @@ public class AdminDashboardDAO {
     public List<Map<String, Object>> getMechanicProductivityReport(int year, int month) {
         String sql = "SELECT "
                 + "u.full_name AS mechanic_name, "
-                + "COUNT(DISTINCT CASE WHEN j.status = 'Completed' THEN j.job_order_id END) AS completed_jobs, "
-                + "COUNT(DISTINCT CASE WHEN j.status IN ('Assigned', 'In Progress', 'Awaiting Parts', 'Quality Check') THEN j.job_order_id END) AS open_jobs, "
+                + "COUNT(DISTINCT CASE WHEN j.status = 'Completed' "
+                + " AND j.completed_at IS NOT NULL "
+                + " AND YEAR(j.completed_at) = ? "
+                + " AND MONTH(j.completed_at) = ? "
+                + " THEN j.job_order_id END) AS completed_jobs, "
+                + "COUNT(DISTINCT CASE WHEN j.status IN ('Assigned', 'In Progress', 'Awaiting Parts', 'Quality Check') "
+                + " AND j.start_date IS NOT NULL "
+                + " AND YEAR(j.start_date) = ? "
+                + " AND MONTH(j.start_date) = ? "
+                + " THEN j.job_order_id END) AS open_jobs, "
                 + "COALESCE(SUM(CASE WHEN p.payment_status = 'Paid' "
                 + " AND YEAR(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + " AND MONTH(COALESCE(DATE(p.payment_date), p.gen_date)) = ? "
                 + " THEN p.total_amount ELSE 0 END), 0) AS sales_generated, "
                 + "AVG(CASE WHEN j.completed_at IS NOT NULL AND j.start_date IS NOT NULL AND j.start_time IS NOT NULL "
+                + " AND YEAR(j.completed_at) = ? "
+                + " AND MONTH(j.completed_at) = ? "
                 + " THEN TIMESTAMPDIFF(MINUTE, TIMESTAMP(j.start_date, j.start_time), j.completed_at) END) AS avg_completion_minutes "
                 + "FROM users u "
                 + "LEFT JOIN job_orders j ON j.mechanic_id = u.user_id "
                 + "LEFT JOIN payments p ON p.job_order_id = j.job_order_id "
                 + "WHERE u.role_id = 4 AND u.deleted_at IS NULL "
                 + "GROUP BY u.user_id, u.full_name "
+                + "HAVING completed_jobs > 0 "
+                + "OR open_jobs > 0 "
+                + "OR sales_generated > 0 "
+                + "OR avg_completion_minutes IS NOT NULL "
                 + "ORDER BY sales_generated DESC, completed_jobs DESC, u.full_name ASC";
-        return runQuery(sql, year, month);
+        return runQuery(sql, year, month, year, month, year, month, year, month);
     }
 
     public List<Map<String, Object>> getPartUsageReport() {

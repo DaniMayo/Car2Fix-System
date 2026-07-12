@@ -42,6 +42,9 @@ public class InvoiceServlet extends HttpServlet {
             if (filter == null || filter.isEmpty()) {
                 filter = "all"; // Default to all invoices
             }
+
+            // Backfill invoice rows for completed jobs that do not have a payment record yet.
+            paymentDAO.ensureInvoicesForUser(user.getUserId());
             
             // Get invoice summary
             Map<String, Object> summary = paymentDAO.getInvoiceSummary(user.getUserId());

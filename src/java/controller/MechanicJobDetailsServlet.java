@@ -1,5 +1,6 @@
 package controller;
 
+import dao.FDPaymentDAO;
 import dao.JobOrderDAO;
 import dao.MechanicDashboardDAO;
 import model.User;
@@ -20,11 +21,13 @@ public class MechanicJobDetailsServlet extends HttpServlet {
 
     private MechanicDashboardDAO mechanicDashboardDAO;
     private JobOrderDAO jobOrderDAO;
+    private FDPaymentDAO paymentDAO;
 
     @Override
     public void init() {
         mechanicDashboardDAO = new MechanicDashboardDAO();
         jobOrderDAO = new JobOrderDAO();
+        paymentDAO = new FDPaymentDAO();
     }
 
     @Override
@@ -132,6 +135,9 @@ public class MechanicJobDetailsServlet extends HttpServlet {
                 String status = trimToNull(request.getParameter("status"));
                 if (status != null) {
                     success = jobOrderDAO.updateJobStatus(jobOrderId, status);
+                    if (success && "Completed".equalsIgnoreCase(status)) {
+                        paymentDAO.generateInvoice(jobOrderId);
+                    }
                     successMessage = "Job status updated to " + status + ".";
                     errorMessage = "Unable to update job status.";
                 }
@@ -157,6 +163,9 @@ public class MechanicJobDetailsServlet extends HttpServlet {
                             parseMoney(request.getParameter("laborCost")),
                             completionNotes
                     );
+                    if (success) {
+                        paymentDAO.generateInvoice(jobOrderId);
+                    }
                     successMessage = "Job completed successfully.";
                     errorMessage = "Unable to complete the job.";
                 }

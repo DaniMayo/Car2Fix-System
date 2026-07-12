@@ -42,13 +42,33 @@ public class FDPaymentDAO {
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             
-            String invId = "INV-" + System.currentTimeMillis();
+            String invId = generateNextInvoiceId(conn);
             ps.setString(1, invId);
             ps.setString(2, jobOrderId);
             
             return ps.executeUpdate() > 0;
         } catch (SQLException e) { e.printStackTrace(); }
         return false;
+    }
+
+    private String generateNextInvoiceId(Connection conn) throws SQLException {
+        String sql = "SELECT inv_id FROM payments WHERE inv_id LIKE 'INV%' "
+                + "ORDER BY CAST(SUBSTRING(inv_id, 4) AS UNSIGNED) DESC LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            int nextNumber = 1;
+            if (rs.next()) {
+                String lastId = rs.getString("inv_id");
+                if (lastId != null && lastId.startsWith("INV")) {
+                    try {
+                        nextNumber = Integer.parseInt(lastId.substring(3)) + 1;
+                    } catch (NumberFormatException ignore) {
+                        nextNumber = 1;
+                    }
+                }
+            }
+            return String.format("INV%03d", nextNumber);
+        }
     }
 
     // Mark Payment as Paid

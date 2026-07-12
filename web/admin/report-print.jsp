@@ -47,6 +47,17 @@
             return 0;
         }
     }
+
+    private int parseIntOrDefault(String rawValue, int defaultValue, int min, int max) {
+        if (rawValue == null || rawValue.trim().isEmpty()) return defaultValue;
+        try {
+            int parsed = Integer.parseInt(rawValue.trim());
+            if (parsed < min || parsed > max) return defaultValue;
+            return parsed;
+        } catch (NumberFormatException ex) {
+            return defaultValue;
+        }
+    }
 %>
 <%
     response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -61,7 +72,7 @@
     Map<String, Object> paymentReportSummary = (Map<String, Object>) request.getAttribute("paymentReportSummary");
     List<Map<String, Object>> salesByServiceReport = (List<Map<String, Object>>) request.getAttribute("salesByServiceReport");
     List<Map<String, Object>> mechanicProductivityReport = (List<Map<String, Object>>) request.getAttribute("mechanicProductivityReport");
-    List<Map<String, Object>> lowStockAlerts = (List<Map<String, Object>>) request.getAttribute("lowStockAlerts");
+    List<Map<String, Object>> partUsageReport = (List<Map<String, Object>>) request.getAttribute("partUsageReport");
     List<Map<String, Object>> paymentsPreview = (List<Map<String, Object>>) request.getAttribute("paymentsPreview");
 
     if (financialSummary == null) financialSummary = Collections.emptyMap();
@@ -69,11 +80,13 @@
     if (paymentReportSummary == null) paymentReportSummary = Collections.emptyMap();
     if (salesByServiceReport == null) salesByServiceReport = Collections.emptyList();
     if (mechanicProductivityReport == null) mechanicProductivityReport = Collections.emptyList();
-    if (lowStockAlerts == null) lowStockAlerts = Collections.emptyList();
+    if (partUsageReport == null) partUsageReport = Collections.emptyList();
     if (paymentsPreview == null) paymentsPreview = Collections.emptyList();
 
-    int selectedMonth = request.getAttribute("selectedMonth") instanceof Number ? ((Number) request.getAttribute("selectedMonth")).intValue() : LocalDate.now().getMonthValue();
-    int selectedYear = request.getAttribute("selectedYear") instanceof Number ? ((Number) request.getAttribute("selectedYear")).intValue() : LocalDate.now().getYear();
+    int selectedMonth = request.getAttribute("selectedMonth") instanceof Number ? ((Number) request.getAttribute("selectedMonth")).intValue() : 0;
+    int selectedYear = request.getAttribute("selectedYear") instanceof Number ? ((Number) request.getAttribute("selectedYear")).intValue() : 0;
+    selectedMonth = parseIntOrDefault(request.getParameter("month"), selectedMonth > 0 ? selectedMonth : LocalDate.now().getMonthValue(), 1, 12);
+    selectedYear = parseIntOrDefault(request.getParameter("year"), selectedYear > 0 ? selectedYear : LocalDate.now().getYear(), 2000, 2100);
     YearMonth currentMonth = YearMonth.of(selectedYear, selectedMonth);
     DateTimeFormatter reportRange = DateTimeFormatter.ofPattern("d MMM yyyy");
     DateTimeFormatter generatedOnFormat = DateTimeFormatter.ofPattern("d MMM yyyy, hh:mm a");
@@ -528,7 +541,7 @@
                 <div class="report-title-box">
                     <div class="meta-card">
                         <div class="meta-label">Report Title</div>
-                        <div class="meta-value">Monthly Sales Report</div>
+                        <div class="meta-value">Sales Report for <%= esc(currentMonth.getMonth().name().substring(0, 1) + currentMonth.getMonth().name().substring(1).toLowerCase()) %> <%= selectedYear %></div>
                     </div>
                     <div class="meta-card">
                         <div class="meta-label">Report Code</div>
@@ -552,11 +565,11 @@
             <section class="report-banner">
                 <div class="report-kicker">Management Summary</div>
                 <h1>Business Performance Report</h1>
-                <p>This document presents a formal monthly summary of Car2Fix sales performance, workshop output, service demand, inventory attention items, and payment collection based on current records stored in the system database.</p>
+                <p>This document presents a formal summary of Car2Fix sales performance, workshop output, service demand, and payment collection for the selected reporting period based on records stored in the system database.</p>
                 <div class="executive-summary">
                     <div class="executive-copy">
                         <h2>Executive Summary</h2>
-                        <p>The selected reporting period recorded RM <%= money(salesReportSummary.get("totalSales")) %> in paid sales across <%= intValue(salesReportSummary.get("completedJobs")) %> completed jobs. Gross profit currently stands at RM <%= money(financialSummary.get("netProfit")) %>, with collections reflected through <%= intValue(paymentReportSummary.get("paidInvoices")) %> paid invoices captured by the system.</p>
+                        <p>The selected reporting period recorded RM <%= money(salesReportSummary.get("totalSales")) %> in paid sales across <%= intValue(salesReportSummary.get("completedJobs")) %> completed jobs. Gross profit for this period stands at RM <%= money(financialSummary.get("netProfit")) %>, with collections reflected through <%= intValue(paymentReportSummary.get("paidInvoices")) %> paid invoices captured by the system.</p>
                     </div>
                     <div class="summary-box">
                         <div class="summary-item">
@@ -582,7 +595,7 @@
             <section class="section">
                 <div class="section-header">
                     <h2 class="section-title">Business Overview</h2>
-                    <div class="section-subtitle">Current-month financial and operating totals</div>
+                    <div class="section-subtitle">Selected-period financial and operating totals</div>
                 </div>
                 <div class="section-rule"></div>
                 <div class="table-box">
@@ -632,11 +645,11 @@
             <section class="section">
                 <div class="section-header">
                     <h2 class="section-title">Mechanic Productivity</h2>
-                    <div class="section-subtitle">Completed jobs, open workload, sales handled, and average completion time</div>
+                        <div class="section-subtitle">Completed jobs, open jobs started in the selected period, sales handled, and average completion time</div>
                 </div>
                 <div class="section-rule"></div>
                 <% if (mechanicProductivityReport.isEmpty()) { %>
-                <div class="empty">No mechanic productivity records are available for the selected month.</div>
+                <div class="empty">No mechanic productivity records are available for the selected period.</div>
                 <% } else { %>
                 <div class="table-box">
                     <table>
@@ -672,7 +685,7 @@
                 <div>
                     <div class="section-header">
                         <h2 class="section-title">Service Sales</h2>
-                        <div class="section-subtitle">Most requested paid service lines this month</div>
+                        <div class="section-subtitle">Most requested paid service lines in the selected period</div>
                     </div>
                     <div class="section-rule"></div>
                     <% if (salesByServiceReport.isEmpty()) { %>
@@ -702,30 +715,30 @@
                 </div>
                 <div>
                     <div class="section-header">
-                        <h2 class="section-title">Inventory Status</h2>
-                        <div class="section-subtitle">Only low-stock items pulled from the database</div>
+                        <h2 class="section-title">Part Usage</h2>
+                        <div class="section-subtitle">Most-used parts from paid jobs in the selected reporting period</div>
                     </div>
                     <div class="section-rule"></div>
-                    <% if (lowStockAlerts.isEmpty()) { %>
-                    <div class="empty">No low-stock items need attention right now.</div>
+                    <% if (partUsageReport.isEmpty()) { %>
+                    <div class="empty">No part-usage data is available for the selected period.</div>
                     <% } else { %>
                     <div class="table-box">
                         <table>
                             <thead>
                                 <tr>
                                     <th>Part</th>
-                                    <th class="align-right">Stock</th>
-                                    <th class="align-right">Min</th>
-                                    <th class="align-right">Status</th>
+                                    <th>Category</th>
+                                    <th class="align-right">Qty Used</th>
+                                    <th class="align-right">Usage Value</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <% for (Map<String, Object> row : lowStockAlerts) { %>
+                                <% for (Map<String, Object> row : partUsageReport) { %>
                                 <tr>
                                     <td><strong><%= esc(text(row.get("part_name"), "-")) %></strong></td>
-                                    <td class="align-right"><%= esc(row.get("quantity_on_hand")) %></td>
-                                    <td class="align-right"><%= esc(row.get("min_threshold")) %></td>
-                                    <td class="align-right"><span class="status-warn">Low Stock</span></td>
+                                    <td><%= esc(text(row.get("category"), "-")) %></td>
+                                    <td class="align-right"><%= esc(row.get("total_qty_used")) %></td>
+                                    <td class="align-right">RM <%= money(row.get("usage_value")) %></td>
                                 </tr>
                                 <% } %>
                             </tbody>
@@ -739,7 +752,7 @@
                 <div>
                     <div class="section-header">
                         <h2 class="section-title">Payment Summary</h2>
-                        <div class="section-subtitle">Collected and outstanding values from current payment records</div>
+                        <div class="section-subtitle">Collected and outstanding values for the selected reporting period</div>
                     </div>
                     <div class="section-rule"></div>
                     <div class="table-box">
@@ -817,21 +830,20 @@
             <section class="section">
                 <div class="section-header">
                     <h2 class="section-title">Management Notes</h2>
-                    <div class="section-subtitle">Auto-generated highlights from the current report</div>
+                    <div class="section-subtitle">Auto-generated highlights from the selected reporting period</div>
                 </div>
                 <div class="section-rule"></div>
                 <div class="table-box" style="padding:16px 18px;">
                     <ul class="note-list">
-                        <li><strong>Top mechanic:</strong> <%= esc(text(salesReportSummary.get("topMechanic"), "No data")) %> led the workshop for the current month.</li>
+                        <li><strong>Top mechanic:</strong> <%= esc(text(salesReportSummary.get("topMechanic"), "No data")) %> led the workshop for the selected reporting period.</li>
                         <li><strong>Top service:</strong> <%= esc(text(salesReportSummary.get("topService"), "No data")) %> produced RM <%= money(salesReportSummary.get("topServiceRevenue")) %> in recorded paid sales.</li>
-                        <li><strong>Inventory attention:</strong> <%= lowStockAlerts.isEmpty() ? "No low-stock parts require immediate replenishment." : (lowStockAlerts.size() + " low-stock part(s) currently require review.") %></li>
-                        <li><strong>Collections status:</strong> RM <%= money(paymentReportSummary.get("totalCollected")) %> has been collected, with RM <%= money(paymentReportSummary.get("outstandingBalance")) %> still outstanding for the month.</li>
+                        <li><strong>Collections status:</strong> RM <%= money(paymentReportSummary.get("totalCollected")) %> has been collected, with RM <%= money(paymentReportSummary.get("outstandingBalance")) %> still outstanding for the selected period.</li>
                     </ul>
                 </div>
             </section>
 
             <div class="footer-note">
-                <span>Report date: <%= esc(LocalDate.now().format(reportRange)) %></span>
+                <span>Reporting period: <%= esc(periodLabel) %></span>
                 <span>Car2Fix Formal Business Report</span>
             </div>
         </div>

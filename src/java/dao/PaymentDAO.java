@@ -10,6 +10,42 @@ import java.util.Map;
 
 public class PaymentDAO {
 
+    public void ensureInvoicesForUser(int userId) {
+        List<String> missingJobOrderIds = new ArrayList<>();
+        String query = "SELECT j.job_order_id "
+                + "FROM job_orders j "
+                + "JOIN bookings b ON j.booking_id = b.booking_id "
+                + "JOIN vehicles v ON b.vehicle_id = v.vehicle_id "
+                + "LEFT JOIN payments p ON p.job_order_id = j.job_order_id "
+                + "WHERE v.user_id = ? "
+                + "AND j.status = 'Completed' "
+                + "AND p.inv_id IS NULL";
+
+        try (Connection conn = DBConnection.getConnection();
+                PreparedStatement pstmt = conn.prepareStatement(query)) {
+            pstmt.setInt(1, userId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    missingJobOrderIds.add(rs.getString("job_order_id"));
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            return;
+        }
+
+        if (missingJobOrderIds.isEmpty()) {
+            return;
+        }
+
+        FDPaymentDAO fdPaymentDAO = new FDPaymentDAO();
+        for (String jobOrderId : missingJobOrderIds) {
+            if (jobOrderId != null && !jobOrderId.trim().isEmpty()) {
+                fdPaymentDAO.generateInvoice(jobOrderId.trim());
+            }
+        }
+    }
+
     // Get all invoices for a specific user
     public List<Payment> getInvoicesByUserId(int userId, String filter, String search) {
         List<Payment> invoices = new ArrayList<>();

@@ -1,0 +1,408 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --customer-bg: #f4f7fb;
+    --customer-surface: #ffffff;
+    --customer-surface-soft: #f8faff;
+    --customer-border: #e6ebf2;
+    --customer-border-strong: #d6deea;
+    --customer-text: #1f2937;
+    --customer-muted: #6b7280;
+    --customer-navy: #141b2d;
+    --customer-primary: #2563eb;
+    --customer-primary-deep: #1d4ed8;
+    --customer-success: #10b981;
+    --customer-danger: #ef4444;
+    --customer-warning: #f59e0b;
+    --customer-shadow: 0 18px 44px rgba(20, 27, 45, 0.08);
+    --customer-shadow-soft: 0 8px 24px rgba(20, 27, 45, 0.06);
+}
+
+html,
+body {
+    font-family: 'Inter', sans-serif !important;
+    background:
+        radial-gradient(circle at top left, rgba(78, 84, 200, 0.08), transparent 22%),
+        linear-gradient(180deg, #f8fbff 0%, var(--customer-bg) 100%) !important;
+    color: var(--customer-text) !important;
+}
+
+body {
+    line-height: 1.5;
+}
+
+.sidebar {
+    width: 236px !important;
+    background: linear-gradient(180deg, #161d31 0%, #101727 100%) !important;
+    padding: 24px 0 !important;
+    box-shadow: 14px 0 32px rgba(16, 23, 39, 0.18);
+}
+
+.logo,
+.sidebar .logo {
+    margin-bottom: 28px !important;
+    padding: 0 18px 24px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.logo h1,
+.sidebar .logo h1 {
+    color: #ffffff !important;
+    font-size: 22px !important;
+    letter-spacing: -0.03em;
+    justify-content: flex-start !important;
+}
+
+.logo h1 i,
+.sidebar .logo i {
+    color: var(--customer-primary) !important;
+}
+
+.nav-menu {
+    padding: 0 14px !important;
+}
+
+.nav-item {
+    margin-bottom: 8px !important;
+}
+
+.nav-link {
+    color: #94a3b8 !important;
+    padding: 12px 14px !important;
+    border-radius: 12px !important;
+    font-weight: 500;
+    margin: 0 !important;
+}
+
+.nav-link:hover,
+.nav-link.active {
+    background: rgba(78, 84, 200, 0.18) !important;
+    color: #ffffff !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.nav-link:hover {
+    padding-left: 14px !important;
+}
+
+.user-profile {
+    left: 14px !important;
+    right: 14px !important;
+    bottom: 18px !important;
+    padding: 18px 16px !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 18px;
+}
+
+.main-content {
+    margin-left: 236px !important;
+    padding: 28px !important;
+    min-height: 100vh;
+}
+
+.header {
+    margin-bottom: 24px !important;
+}
+
+.header h2 {
+    color: var(--customer-navy) !important;
+    font-size: 30px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.04em;
+}
+
+.notification-btn,
+.notification-count {
+    display: none !important;
+}
+
+.back-btn,
+.add-vehicle-btn,
+.new-booking-btn,
+.btn,
+.action-btn,
+.book-btn,
+.invoice-btn,
+.filter-tab,
+.btn-toggle,
+.view-history-btn {
+    border-radius: 12px !important;
+}
+
+.back-btn,
+.btn-cancel,
+.filter-tab,
+.view-history-btn,
+.invoice-btn {
+    border-color: var(--customer-border-strong) !important;
+    color: var(--customer-muted) !important;
+    background: #ffffff !important;
+}
+
+.back-btn:hover,
+.btn-cancel:hover,
+.filter-tab:hover,
+.view-history-btn:hover,
+.invoice-btn:hover {
+    color: var(--customer-primary) !important;
+    border-color: var(--customer-primary) !important;
+    background: #ffffff !important;
+}
+
+.add-vehicle-btn,
+.new-booking-btn,
+.btn-save,
+.btn-edit,
+.btn-view,
+.first-service-btn,
+.add-service-btn {
+    background: linear-gradient(135deg, var(--customer-primary), var(--customer-primary-deep)) !important;
+    color: #ffffff !important;
+    box-shadow: 0 12px 22px rgba(78, 84, 200, 0.18);
+}
+
+.add-vehicle-btn:hover,
+.new-booking-btn:hover,
+.btn-save:hover,
+.btn-edit:hover,
+.btn-view:hover,
+.first-service-btn:hover,
+.add-service-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 28px rgba(78, 84, 200, 0.22) !important;
+}
+
+.btn-service,
+.btn-restore {
+    background: linear-gradient(135deg, #14b8a6, #0f9d8a) !important;
+    color: #ffffff !important;
+}
+
+.btn-delete,
+.btn-cancel {
+    background: #ffffff !important;
+    color: var(--customer-danger) !important;
+    border: 1px solid rgba(239, 68, 68, 0.18) !important;
+}
+
+.btn-delete:hover,
+.action-btn.btn-delete:hover,
+.action-btn.btn-cancel:hover {
+    background: rgba(239, 68, 68, 0.06) !important;
+}
+
+.garage-section,
+.activity-section,
+.garage-header,
+.settings-card,
+.profile-header,
+.booking-card,
+.booking-details-card,
+.controls-section,
+.summary-card,
+.last-invoice,
+.empty-state,
+.vehicle-card,
+.modal-content,
+.service-card,
+.stat-card,
+.summary-cards .summary-card {
+    background: var(--customer-surface) !important;
+    border: 1px solid var(--customer-border) !important;
+    border-radius: 22px !important;
+    box-shadow: var(--customer-shadow-soft) !important;
+}
+
+.booking-card,
+.vehicle-card,
+.summary-card,
+.stat-card,
+.feature-tile,
+.detail-section,
+.detail-item,
+.upcoming-services,
+.upcoming-item,
+.panel-item {
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.booking-card:hover,
+.vehicle-card:hover,
+.summary-card:hover,
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--customer-shadow) !important;
+    border-color: var(--customer-border-strong) !important;
+}
+
+.garage-header,
+.profile-header,
+.booking-details-card,
+.settings-card,
+.controls-section {
+    padding: 28px !important;
+}
+
+.section-header h3,
+.card-header h3,
+.panel-card h3,
+.booking-title h3,
+.profile-info h3 {
+    color: var(--customer-navy) !important;
+    letter-spacing: -0.03em;
+}
+
+.garage-header p,
+.profile-info p,
+.section-head p,
+.panel-card p,
+.detail-label,
+.detail-value,
+.booking-subtitle,
+.vehicle-subtitle,
+.service-description,
+.stat-card p,
+.summary-card h3,
+.empty-state p,
+.member-since,
+.strength-text,
+.form-hint {
+    color: var(--customer-muted) !important;
+}
+
+.garage-stats,
+.stats-cards,
+.summary-cards,
+.account-stats {
+    gap: 16px !important;
+}
+
+.stat-card,
+.summary-card,
+.stat-item {
+    background: linear-gradient(180deg, #ffffff 0%, var(--customer-surface-soft) 100%) !important;
+}
+
+.stat-card h3,
+.summary-card .amount,
+.stat-value,
+.stat-card h4 {
+    color: var(--customer-primary) !important;
+    letter-spacing: -0.03em;
+}
+
+.booking-details,
+.detail-section,
+.upcoming-services,
+.service-card,
+.feature-tile,
+.panel-item,
+.summary-card.last-invoice,
+.stat-item {
+    background: var(--customer-surface-soft) !important;
+    border-color: #edf2fb !important;
+}
+
+.tabs {
+    border-bottom-color: var(--customer-border) !important;
+    gap: 12px !important;
+}
+
+.tab {
+    padding: 12px 18px !important;
+    border-radius: 12px 12px 0 0 !important;
+    color: var(--customer-muted) !important;
+}
+
+.tab.active {
+    color: var(--customer-primary) !important;
+    border-bottom-color: var(--customer-primary) !important;
+    background: rgba(78, 84, 200, 0.05);
+}
+
+.tab-count {
+    background: var(--customer-primary) !important;
+}
+
+.booking-status,
+.vehicle-status,
+.activity-status,
+.last-invoice-status {
+    border-radius: 999px !important;
+    font-weight: 600 !important;
+}
+
+.message {
+    border-radius: 16px !important;
+    border-width: 1px !important;
+    box-shadow: 0 8px 20px rgba(20, 27, 45, 0.04);
+}
+
+.form-control,
+textarea.form-control,
+select.form-control {
+    border: 1px solid var(--customer-border-strong) !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    color: var(--customer-text) !important;
+    font-family: 'Inter', sans-serif !important;
+    padding: 12px 14px !important;
+    box-shadow: none !important;
+}
+
+.form-control:focus,
+textarea.form-control:focus,
+select.form-control:focus {
+    outline: none !important;
+    border-color: var(--customer-primary) !important;
+    box-shadow: 0 0 0 4px rgba(78, 84, 200, 0.08) !important;
+}
+
+.modal {
+    backdrop-filter: blur(4px);
+}
+
+.modal-content {
+    max-width: 620px !important;
+}
+
+.warning-box {
+    border-radius: 14px !important;
+}
+
+.empty-state i {
+    color: #c9d3e0 !important;
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        width: 74px !important;
+        padding: 18px 0 !important;
+    }
+
+    .main-content {
+        margin-left: 74px !important;
+        padding: 18px !important;
+    }
+
+    .logo,
+    .sidebar .logo {
+        padding: 0 10px 18px !important;
+    }
+
+    .nav-menu {
+        padding: 0 8px !important;
+    }
+
+    .nav-link {
+        justify-content: center !important;
+        padding: 12px !important;
+    }
+
+    .user-profile {
+        left: 8px !important;
+        right: 8px !important;
+        padding: 12px 10px !important;
+    }
+}
